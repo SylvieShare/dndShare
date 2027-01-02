@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import {configureConditionBooks} from './fixture-stat.mjs'
+import {waitForMaterialCost} from './spell-components-smoke.mjs'
 
 export function reviewCharacter(data) {
   const values = data.hero.data.values
@@ -101,6 +102,12 @@ export async function swipeFrames(page, save, warnings) {
 export async function openSheetControl(page,key,client){
   const {width,height}=page.viewportSize()
   const desktop=width>=1200
+  if(key==='spell-components'){
+    await page.getByRole('button',{name:/^Компоненты заклинания:.*М$/}).click({force:!!client,timeout:8000})
+    await waitForMaterialCost(page)
+    await page.waitForTimeout(300)
+    return
+  }
   if (key.startsWith('pick-')) {
     const before=await page.screenshot({clip:{x:width/2-145,y:160,width:290,height:180}})
     if (client) await page.getByRole('button',{name:'Добавить оружие',exact:true}).click({timeout:8000,force:true})

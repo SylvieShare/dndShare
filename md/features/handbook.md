@@ -289,6 +289,9 @@ semantic icons for AC, HP, proficiency and each movement type.
 
 Details are specialized by type where useful (weapon, spell, enemy, potion,
 feat, armor, transport, race, subrace, class and subclass), otherwise the generic field renderer is used.
+В Compose на обложке заклинания В/С/М открывают то же меню, что и на листе.
+Тип времени сотворения определяет цвет и значок. Явная цена материала
+выделена рядом с названием, а условие реакции доступно в описании.
 Записи происхождения получают отдельную информативную строку списка, cover-summary
 с ключевой механикой и секции описания, владений, заклинательства и снаряжения.
 В строках базовых классов и рас нет отдельной колонки кости хитов/бонуса

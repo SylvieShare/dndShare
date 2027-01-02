@@ -35,32 +35,32 @@ internal fun CardData.spellSummary(info:SpellPresentation):CardSummary {
 
 @Composable
 internal fun SpellParameters(info:SpellPresentation,wide:Boolean) {
-    if(info.components.isNotBlank()) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-        Column(Modifier.background(Color(0xc7201f27),MaterialTheme.shapes.medium).padding(10.dp),horizontalAlignment=Alignment.End) {
-            SmallLabel("Компоненты")
-            Text(info.components,color=Color.White,fontWeight=FontWeight.Bold)
-        }
-    }
     val facts=info.parameters.filterNot { it.first=="Компоненты" }
-    val lines=if(!wide && facts.size==3) listOf(facts.take(1),facts.drop(1)) else listOf(facts)
+    val lines=if(!wide && facts.size==3) listOf(facts.take(1),facts.drop(1)) else listOf(facts).filter { it.isNotEmpty() }
+    val (timeIcon,timeTint)=actionTiming(info.timeKind)
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+        if (info.componentKinds.isNotEmpty()) Column(Modifier.align(Alignment.End), horizontalAlignment=Alignment.End) {
+            SmallLabel("Компоненты")
+            SpellComponentsBadge(info)
+        }
         for (group in lines) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             for ((title,value) in group) Row(Modifier.weight(1f)
                 .background(Share.colors.surface.copy(alpha=.94f),MaterialTheme.shapes.medium).padding(10.dp),
                 verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                 val time=title=="Время"
-                val tint=if(time) Share.colors.highlight else Share.colors.text
+                val tint=if(time) timeTint else Share.colors.text
                 Column(Modifier.weight(1f)) {
                     SmallLabel(title,if(time) tint else Share.colors.secondary)
-                    Text(if(time) value.uppercase() else value,fontWeight=FontWeight.Bold,
-                        fontSize=14.sp,lineHeight=18.sp,color=tint)
+                    Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                        if(time) Icon(painterResource(timeIcon),null,Modifier.size(15.dp),tint=tint)
+                        Text(if(time) value.uppercase() else value,fontWeight=FontWeight.Bold,
+                            fontSize=14.sp,lineHeight=18.sp,color=tint)
+                    }
                 }
-                val icon=when(title) {
-                    "Дистанция" -> Res.drawable.lucide_scan
-                    "Время" -> Res.drawable.lucide_sparkles
-                    else -> Res.drawable.lucide_clock_3
+                if(!time) {
+                    val icon=if(title=="Дистанция") Res.drawable.lucide_crosshair else Res.drawable.lucide_hourglass
+                    Icon(painterResource(icon),null,Modifier.size(18.dp),tint=Share.colors.muted)
                 }
-                Icon(painterResource(icon),null,Modifier.size(18.dp),tint=if(time)tint else Share.colors.muted)
             }
         }
     }
@@ -80,7 +80,6 @@ internal fun CardReader.SpellText(info:SpellPresentation) {
         }
     }
     if(info.condition.isNotBlank()) ShareValueRow("Условие",info.condition)
-    if(info.material.isNotBlank()) ShareValueRow("Материальный компонент",info.material)
     if(info.description.isNotBlank()) {
         DetailHeading("Описание заклинания",Mark.Book)
         Prose(info.description)

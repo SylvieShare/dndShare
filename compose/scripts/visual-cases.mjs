@@ -15,6 +15,7 @@ export const cases=[
   ['blocks','Блоки сцены','sessions/table'],['account','Аккаунт','account'],['admin','Администрирование','admin'],
   ['wizard','Создание','chars/new'],['v20','Vampire V20','char/night'],
   ['print','Печать D&D','char/hero/print'],['rich','Описание','handbook/objects?type=5&item=151'],
+  ['spell-components','Компоненты заклинания','handbook/objects?type=5&item=151'],
   ['ports','Локации','sessions/table?view=locations&location=41'],
   ['contact','NPC','sessions/table?view=npcs&npc=53'],['goal','Задания','sessions/table?view=quests&quest=61'],
   ['letter','Материалы','sessions/table?view=materials&material=22'],

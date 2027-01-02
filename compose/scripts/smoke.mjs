@@ -63,6 +63,7 @@ import {featsSmoke} from './feats-smoke.mjs'
 import {abilitiesSmoke} from './abilities-smoke.mjs'
 import {queueSmoke} from './queue-smoke.mjs'
 import {structureSmoke} from './structure-smoke.mjs'
+import {configureSpellComponents,spellComponentsSmoke} from './spell-components-smoke.mjs'
 import {partySmoke} from './party-smoke.mjs'
 import {searchSmoke} from './search-smoke.mjs'
 import {roomsSmoke} from './rooms-smoke.mjs'
@@ -165,7 +166,8 @@ const api = fixtureApi(process.argv.includes('--signed-in'),{
       {key:'attunement',name:'Настройка',filter:true,filter_values:['required','none'],
         filter_labels:{required:'Требуется',none:'Не требуется'}},
     ]})
-  } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--world-navigation') ? configureWorldNavigation : process.argv.includes('--world-links') ? data=>{
+  } : process.argv.includes('--handbook-groups') ? groupFixture : process.argv.includes('--spell-components') ? configureSpellComponents
+  : process.argv.includes('--world-navigation') ? configureWorldNavigation : process.argv.includes('--world-links') ? data=>{
     Object.assign(data.world.locations.find(row=>row.id===41),{imageId:4101,imageUrl:'/api/storage/images/4101'})
   } : process.argv.includes('--world-reference') ? configureWorldReference : process.argv.includes('--world-scene') ? data=>{
     Object.assign(data.blocks.items[0],{title:'Смотрительница',type:'npc',data:{referenceId:53}})
@@ -455,6 +457,15 @@ async function check(){
     page.on('filechooser',()=>{})
     page.on('response', r=>{if(r.status()>=400 && !r.url().endsWith('favicon.ico')) errors.push(r.status()+' '+r.url())})
     const url='http://127.0.0.1:'+server.address().port+'/'
+    if (process.argv.includes('--spell-components')) {
+      assert.ok(process.argv.includes('--dev') && process.argv.includes('--signed-in'))
+      await page.setViewportSize({width:390,height:915})
+      await spellComponentsSmoke(page,url.slice(0,-1),
+        label=>page.screenshot({path:path.join(output,'spell-components-'+label+'.png')}),api.requests)
+      assert.deepEqual(errors,[])
+      console.log('Verified spell components and explicit material costs')
+      return
+    }
     if (process.argv.includes('--sheet-keyboard')) {
       assert.ok(process.argv.includes('--signed-in') && process.argv.includes('--dev'))
       const {sheetKeyboardSmoke}=await import('./sheet-keyboard-smoke.mjs')

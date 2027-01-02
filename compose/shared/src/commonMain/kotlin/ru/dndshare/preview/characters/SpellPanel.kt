@@ -64,7 +64,7 @@ internal fun SpellPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     for ((title, value) in info.parameters) ShareValueRow(title, value)
                     if (info.condition.isNotBlank()) ShareHint(info.condition)
-                    if (info.material.isNotBlank()) ShareHint("Материальный компонент · " + info.material)
+                    info.materialRequirement?.let { SpellMaterialLine(it) }
                     if (info.description.isNotBlank()) {
                         val context = remember(readout, page.derived) { readout.descriptionContext(page.derived) }
                         RichDescription(info.description, context,item)

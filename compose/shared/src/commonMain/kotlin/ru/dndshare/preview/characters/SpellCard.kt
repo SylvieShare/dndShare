@@ -162,44 +162,13 @@ private fun SpellMetadata(info: SpellPresentation) {
                     for (trait in info.traits) Tag(trait)
                 }
             if (info.time.isNotBlank()) {
-                val (icon, tint) = actionTiming(when (info.time) {
-                    "Действие" -> "action"
-                    "Бонусное действие" -> "bonus_action"
-                    "Реакция" -> "reaction"
-                    else -> "timed"
-                })
+                val (icon, tint) = actionTiming(info.timeKind)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                     Icon(painterResource(icon), null, Modifier.size(14.dp), tint = tint)
                     Text(info.time.uppercase(), color = tint, fontWeight = FontWeight.Bold, fontSize = 11.sp, lineHeight = 14.sp)
                 }
             }
         }
-        if (info.components.isNotEmpty()) Components(info)
-    }
-}
-
-@Composable
-private fun Components(info: SpellPresentation) {
-    var open by remember { mutableStateOf(false) }
-    val parts = listOf(
-        Triple("В", "Вербальный", Res.drawable.lucide_audio_lines),
-        Triple("С", "Соматический", Res.drawable.lucide_hand),
-        Triple("М", "Материальный", Res.drawable.lucide_gem),
-    ).filter { it.first in info.components }
-    Row(Modifier.clip(MaterialTheme.shapes.small).clickable { open = true }
-        .heightIn(min = 44.dp).padding(vertical = 5.dp).background(Color.Black.copy(alpha = .26f),
-            MaterialTheme.shapes.small).padding(horizontal = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-        for ((letter, label, icon) in parts) {
-            Icon(painterResource(icon), label, Modifier.size(14.dp), tint = Share.colors.secondary)
-            Text(letter, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-        }
-    }
-    if (open) ShareActionMenu({ open = false }, anchor = ShareMenuAnchor.Pointer, width = 300.dp) {
-        ShareMenuLabel("Компоненты заклинания")
-        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            for ((letter, label, _) in parts) Text("$letter · $label")
-            if (info.material.isNotBlank()) RichDescription(info.material)
-        }
+        SpellComponentsBadge(info)
     }
 }

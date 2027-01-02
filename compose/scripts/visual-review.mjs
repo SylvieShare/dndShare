@@ -15,6 +15,7 @@ import {fileURLToPath,pathToFileURL} from 'node:url'
 import {normalScene} from './normal-smoke.mjs'
 import {characterStates} from './character-states.mjs'
 import {fixtureApi} from './fixture-api.mjs'
+import {configureSpellComponents} from './spell-components-smoke.mjs'
 import {reviewCharacter,swipeFrames,openSheetControl} from './review-scenes.mjs'
 
 const root=path.join(path.dirname(fileURLToPath(import.meta.url)),'..')
@@ -179,8 +180,10 @@ try {
           for(const [key,title,route] of scenes) {
             // The wizard can show a bootstrap error after a session scene in a shared context.
             if(key==='wizard') wizardPage=await openPage()
-            const page=key==='wizard'?wizardPage:sharedPage
-            api=fixtureApi(true,{thumbnail,configure:selected || key.startsWith("pick-") ? reviewCharacter : undefined,
+            // This scene adds a material to the same record as "rich".
+            const page=key==='wizard'?wizardPage:key==='spell-components'?await openPage():sharedPage
+            api=fixtureApi(true,{thumbnail,configure:key==='spell-components'?configureSpellComponents:
+              selected || key.startsWith("pick-") ? reviewCharacter : undefined,
               chronicle:key==='session-events'?filterEvents():[]})
             warnings=[]
             const scene=key==='relief'?maps:null
@@ -234,6 +237,7 @@ try {
             }
             await openSheetControl(page,key,client)
             await save(page,key,title,warnings)
+            if(key==='spell-components')await page.close()
           }
           await maps?.close()
           if(selected?.includes('swipe')) {
