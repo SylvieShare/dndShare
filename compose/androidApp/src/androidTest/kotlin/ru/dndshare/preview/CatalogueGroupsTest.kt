@@ -107,7 +107,7 @@ class CatalogueGroupsTest {
         ui.onNodeWithText("1/8").performClick()
         ui.onNodeWithText("Сияние 3").assertDoesNotExist()
         ui.onNodeWithText("Сияние 4").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Фильтры и книги").performClick()
+        ui.onNodeWithContentDescription("Фильтры").performClick()
         waitFor("Группировать")
         waitFor("Опасность")
         ui.onNodeWithText("Опасность").assertIsDisplayed()

@@ -103,7 +103,7 @@ export async function openSheetControl(page,key,client){
   const desktop=width>=1200
   if (key.startsWith('pick-')) {
     const before=await page.screenshot({clip:{x:width/2-145,y:160,width:290,height:180}})
-    if (client) await page.mouse.click(width/2, desktop?172:245)
+    if (client) await page.getByRole('button',{name:'Добавить оружие',exact:true}).click({timeout:8000,force:true})
     else await page.getByText('Добавить оружие',{exact:true}).filter({visible:true}).first().click({timeout:5000})
     await page.waitForTimeout(1050)
     const list=()=>page.screenshot({clip:{x:width/2-145,y:160,width:290,height:180}})
@@ -112,7 +112,8 @@ export async function openSheetControl(page,key,client){
     if(client)assert.equal(new URLSearchParams(page.url().split('?')[1]).get('tab'),'weapons')
     if (key !== 'pick-weapon') {
       const filter=key==='pick-filter'
-      if(client) await page.mouse.click(filter ? Math.min(width-106,width/2+420) : width/2,filter ? 155 : 217)
+      if(client && filter) await page.getByRole('checkbox',{name:'Фильтры',exact:true}).click({timeout:8000,force:true})
+      else if(client) await page.mouse.click(width/2,217)
       else await (filter ? page.locator('.col-filter-btn') : page.getByText('Длинный меч',{exact:true}))
         .filter({visible:true}).first().click({timeout:4000})
       await page.waitForTimeout(950)

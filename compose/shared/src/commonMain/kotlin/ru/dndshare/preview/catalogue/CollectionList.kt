@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.*
 import ru.dndshare.client.model.*
@@ -28,7 +30,7 @@ internal fun CollectionList(
     create:(()->Unit)?, accept:(CatalogueItem)->Boolean={ !it.hidden }, quickPath:String?=null,
     sources:CatalogueScope=CatalogueScope(), open:(CatalogueItem)->Unit,
 ) {
-    var menu by remember { mutableStateOf(false) }
+    var menu by remember(context, type) { mutableStateOf<CollectionMenu?>(null) }
     val filterAction = rememberAction()
     val current = index?.types?.find { it.id == type }
     val words=rememberRequest(repo,type,local) {
@@ -51,23 +53,35 @@ internal fun CollectionList(
         if (filterAction.busy) return
         filterAction.run {
             changeSelection(next)
-            menu=false
+            menu=null
         }
     }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.weight(1f)) { SearchField(term, "Поиск по названию") { changeTerm(it.take(256)) } }
-        Box {
-            ShareIconButton({ menu = true }) {
-                Icon(painterResource(Res.drawable.lucide_list_filter), "Фильтры и книги",
-                    tint = if (selection.size > 0) Share.colors.highlight else Share.colors.text)
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val labelWidth = if (create == null) 340.dp else 420.dp
+        val labels = maxWidth >= labelWidth && LocalDensity.current.fontScale <= 1.25f
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Box(Modifier.weight(1f)) { SearchField(term, "Поиск по названию") { changeTerm(it.take(256)) } }
+            for (kind in CollectionMenu.entries) {
+                if (kind == CollectionMenu.Sources && index?.books.isNullOrEmpty() && selection.books.isEmpty()) continue
+                val count = if (kind == CollectionMenu.Filters) selection.filterCount else selection.books.size
+                val icon = if (kind == CollectionMenu.Filters) Res.drawable.lucide_list_filter else Res.drawable.lucide_book_open
+                Box {
+                    ShareChip(count > 0 || menu == kind, { menu = kind }, Modifier.heightIn(min = Share.sizes.touch)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Icon(painterResource(icon), kind.label, Modifier.size(16.dp))
+                            if (labels) Text(kind.label, Modifier.clearAndSetSemantics {}, maxLines = 1)
+                        }
+                    }
+                    if (menu == kind) CollectionFilterMenu(kind, context, index, type, controls, local,
+                        allowLegacy, selection, term, filterAction, ::apply) { menu = null }
+                }
             }
-            if (menu) FilterDialog(context, index, type, controls, local, allowLegacy, selection, term, filterAction, ::apply) { menu = false }
-        }
-        if (create!=null) ShareIconButton(create) {
-            Icon(painterResource(Res.drawable.lucide_plus), "Добавить запись", tint = Share.colors.highlight)
+            if (create!=null) ShareIconButton(create) {
+                Icon(painterResource(Res.drawable.lucide_plus), "Добавить запись", tint = Share.colors.highlight)
+            }
         }
     }
-    if (!menu) Feedback(filterAction)
+    if (menu == null) Feedback(filterAction)
     if (selection.size > 0) ActiveFilters(context, selection, controls, index, local, allowLegacy, quickPath, ::apply)
     if (type == null && term.trim().isEmpty()) {
         ShareHint("Ищите по всем разделам выбранной системы.")

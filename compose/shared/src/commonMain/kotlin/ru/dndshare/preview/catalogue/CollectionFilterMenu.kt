@@ -6,6 +6,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -15,7 +16,8 @@ import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
 
 internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val group:String) {
-    val size get()=books.size+fields.size+if(group.isBlank()) 0 else 1
+    val filterCount get()=fields.size+if(group.isBlank()) 0 else 1
+    val size get()=books.size+filterCount
 
     fun withDefaultBooks(saved: Set<Long>): ListSelection =
         if (books.isEmpty() && saved.isNotEmpty()) copy(books = saved) else this
@@ -55,65 +57,72 @@ internal data class ListSelection(val books:Set<Long>,val fields:JsonObject,val 
     }
 }
 
+internal enum class CollectionMenu(val label: String) {
+    Filters("Фильтры"),
+    Sources("Источники"),
+}
+
 @Composable
-internal fun FilterDialog(context:GameContext,index:Index?,type:Long?,controls:CatalogueControls,
+internal fun CollectionFilterMenu(kind:CollectionMenu,context:GameContext,index:Index?,type:Long?,controls:CatalogueControls,
                           local:Library?,allowLegacy:Boolean,original:ListSelection,term:String,action:Action,
                           apply:(ListSelection)->Unit,close:()->Unit) {
     val repo=LocalSpace.current.catalogue
-    val facets=controls.filters
+    val sourceMenu=kind==CollectionMenu.Sources
+    val facets=if (sourceMenu) emptyList() else controls.filters
+    val grouped=if (sourceMenu) emptyList() else controls.groups
     val options=rememberRequest(repo,context,facets,local,allowLegacy) {
-        catalogueOptions(repo,context,facets,local,allowLegacy)
+        if (facets.isEmpty()) emptyMap() else catalogueOptions(repo,context,facets,local,allowLegacy)
     }
-    var selected by remember { mutableStateOf(original) }
+    var selected by remember(kind,original) { mutableStateOf(original) }
     val link=selected.route(type,context.sourceVersionId,term)
-    val grouped=controls.groups
-    val heading: @Composable () -> Unit = {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-            ShareHeading("Фильтры", Modifier.weight(1f))
-            if (selected.size > 0) ShareTextButton({ selected = ListSelection.read("") }) { Text("Сбросить") }
-        }
-    }
-    val confirm: @Composable () -> Unit = {
-        ShareButton({ apply(selected) }, enabled = link.length <= 1024, busy = action.busy) { Text("Применить") }
-    }
-    val content: @Composable () -> Unit = {
-        Feedback(action)
-        if (grouped.isNotEmpty()) ChooseRow("Группировать",
-            listOf("" to "Без группировки") + grouped.map { it.path to it.name },
-            listOf(selected.group)) { selected = selected.copy(group = it) }
-        val books = index?.books.orEmpty()
-        BookFilterSection(books, selected.books) { selected = selected.copy(books = it) }
-        Loaded(options) { values ->
-            for (field in facets) key(field.path) {
-                val current = selected.fields[field.path]
-                val checked = when (current) {
-                    is JsonArray -> current.map { it.jsonPrimitive.content }.toSet()
-                    is JsonPrimitive -> setOf(current.content)
-                    else -> emptySet()
-                }
-                FilterSection(field.name, values[field.path].orEmpty(), checked) {
-                    selected = selected.toggle(field.path, it, field.logical)
+    val count=if (sourceMenu) selected.books.size else selected.filterCount
+    val books=index?.books.orEmpty()
+    ShareActionMenu(close, anchor = ShareMenuAnchor.End, width = 352.dp, maxHeight = 620.dp,
+        header = {
+            Row(Modifier.fillMaxWidth().heightIn(min = Share.sizes.touch).padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                ShareHeading(kind.label, Modifier.weight(1f))
+                if (count > 0) ShareTextButton({
+                    selected = if (sourceMenu) selected.copy(books = emptySet()) else
+                        selected.copy(fields = JsonObject(emptyMap()), group = "")
+                }) { Text("Сбросить") }
+            }
+        },
+        footer = {
+            FlowRow(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
+                ShareTextButton(shareMenuExitAction(close)) { Text("Отмена") }
+                ShareButton(shareMenuExitAction { apply(selected) },
+                    enabled = selected != original && link.length <= 1024, busy = action.busy) {
+                    Text("Применить")
                 }
             }
-        }
-        if (grouped.isEmpty() && selected.size == 0 && books.isEmpty() && options.value?.values?.all { it.isEmpty() } == true)
-            ShareHint("В этой коллекции пока нет фильтров.")
-        if (link.length > 1024) ShareHint("Для ссылки выбрано слишком много значений.")
-    }
-    if (LocalWindow.current == ShareWindow.Phone) {
-        FormDialog(close, title = heading, scrollable = true,
-            text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) { content() } },
-            confirmButton = confirm, dismissButton = { ShareTextButton(close) { Text("Отмена") } })
-    } else {
-        ShareActionMenu(close, anchor = ShareMenuAnchor.End, width = 392.dp, maxHeight = 620.dp,
-            header = { Box(Modifier.padding(8.dp)) { heading() } },
-            footer = {
-                Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.End) {
-                    ShareTextButton(shareMenuExitAction(close)) { Text("Отмена") }
-                    confirm()
+        }) {
+        Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Feedback(action)
+            if (sourceMenu) {
+                if (books.isEmpty()) ShareHint("В этой коллекции пока нет источников.")
+                BookFilterSection(books, selected.books) { selected = selected.copy(books = it) }
+            } else {
+                if (grouped.isNotEmpty()) ChooseRow("Группировать",
+                    listOf("" to "Без группировки") + grouped.map { it.path to it.name },
+                    listOf(selected.group)) { selected = selected.copy(group = it) }
+                Loaded(options) { values ->
+                    for (field in facets) key(field.path) {
+                        val current = selected.fields[field.path]
+                        val checked = when (current) {
+                            is JsonArray -> current.map { it.jsonPrimitive.content }.toSet()
+                            is JsonPrimitive -> setOf(current.content)
+                            else -> emptySet()
+                        }
+                        FilterSection(field.name, values[field.path].orEmpty(), checked) {
+                            selected = selected.toggle(field.path, it, field.logical)
+                        }
+                    }
                 }
-            }) {
-            Column(Modifier.fillMaxWidth().padding(10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) { content() }
+                if (grouped.isEmpty() && count == 0 && options.value?.values?.all { it.isEmpty() } == true)
+                    ShareHint("В этой коллекции пока нет фильтров.")
+            }
+            if (link.length > 1024) ShareHint("Для ссылки выбрано слишком много значений.")
         }
     }
 }

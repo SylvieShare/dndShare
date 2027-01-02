@@ -28,7 +28,7 @@ class CatalogueLegacyPickerTest {
         waitFor("Найти заклинание")
         ui.onNodeWithText("Найти заклинание",substring=true).performClick()
         waitFor("Добавить заклинание")
-        ui.onNodeWithContentDescription("Фильтры и книги").performClick()
+        ui.onNodeWithContentDescription("Фильтры").performClick()
         waitFor("Бард 2014")
         ui.onNodeWithText("Бард 2024").assertIsDisplayed()
         ui.onNodeWithText("Бард 2014").performClick()

@@ -66,6 +66,7 @@ async function check(allowLegacy,host){
     const errors=[]
     page.on('pageerror',error=>errors.push(error.message))
     const button=name=>page.getByRole('button',{name})
+    const chip=name=>page.getByRole('checkbox',{name,exact:true})
     async function tap(locator) {
       await locator.waitFor({timeout:10000})
       const box=await locator.boundingBox()
@@ -86,24 +87,24 @@ async function check(allowLegacy,host){
       assert.equal(query.has('contentSourceIds'),false)
     }
     const options=optionResponse()
-    await tap(button('Фильтры и книги'))
+    await chip('Фильтры').click({timeout:10000,force:true})
     checkScope(await options)
-    await button('Бард 2024').waitFor()
-    assert.equal(await button('Бард 2014').count(),allowLegacy?1:0)
+    await chip('Бард 2024').waitFor()
+    assert.equal(await chip('Бард 2014').count(),allowLegacy?1:0)
     const chosen=classes[allowLegacy?0:1]
     await page.screenshot({path:join(output,allowLegacy?'legacy-options.png':'current-options.png')})
-    await tap(button(chosen.name))
+    await chip(chosen.name).click({timeout:10000,force:true})
+    await chip(chosen.name).and(page.locator('[aria-selected="true"]')).waitFor({timeout:8000})
     const filtered=page.waitForResponse(r=>{
       if(!r.url().startsWith(origin+'/api/items?') || !r.ok())return false
       const args=new URL(r.url()).searchParams
       return args.get('typeId')==='5' && JSON.parse(args.get('filters')??'{}')['classes.id']?.includes(chosen.id)
     },{timeout:10000})
-    const labelOptions=optionResponse()
-    await tap(button('Применить'))
+    await button('Применить').click({timeout:10000,force:true})
     const result=new URL((await filtered).url()).searchParams
     assert.equal(result.get('contentSourceIds'),'2')
     assert.equal(result.get('allowLegacy'),allowLegacy?'true':null)
-    checkScope(await labelOptions)
+    await page.getByRole('checkbox',{name:new RegExp('Классы · '+chosen.name)}).waitFor()
     assert.ok(!fixture.requests.includes('PATCH /char/hero/data'))
     assert.deepEqual(errors,[])
     console.log('Verified class filter choices and publication scope, allowLegacy='+allowLegacy)

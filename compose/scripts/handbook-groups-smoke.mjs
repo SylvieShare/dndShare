@@ -31,6 +31,12 @@ export async function handbookGroupsSmoke(page,url,capture,requests,offline){
   await capture('groups-'+tag,1600)
   assert.equal(page.url(),route)
   const tap=async(x,y)=>{await page.mouse.click(x,y);await page.waitForTimeout(500)}
+  async function press(name) {
+    const options={name,exact:typeof name==='string'}
+    const target=page.getByRole('button',options).or(page.getByRole('checkbox',options))
+    await target.click({timeout:8000,force:true})
+    await page.waitForTimeout(500)
+  }
   await tap(120,202)
   await capture('groups-'+tag+'-open')
   await tap(117,260)
@@ -49,16 +55,16 @@ export async function handbookGroupsSmoke(page,url,capture,requests,offline){
   await tap(117,314)
   assert.match(page.url(),/item=13553\b/)
   await tap(80,34)
-  await tap(offline?298:346,96)
+  await press('Фильтры')
   await capture('groups-'+tag+'-settings')
-  await tap(310,650)
+  await press(/Группировать/)
   await capture('groups-'+tag+'-choice')
   const params=()=>new URLSearchParams(new URL(page.url()).hash.split('?')[1])
-  await tap(65,846)
-  await tap(320,884)
+  await press('Круг')
+  await press('Применить')
   assert.equal(params().get('group'),'lvl')
   await capture('groups-'+tag+'-changed')
-  await tap(90,151)
+  await press(/Группа · Круг/)
   assert.equal(params().get('group'),null)
   assert.equal(params().get('sourceVersionId'),'1')
   for(const [width,height] of [[834,1100],[1440,980]]){

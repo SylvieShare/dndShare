@@ -245,6 +245,11 @@ The picker reuses `HandbookCollectionBar` and `HandbookItemList`, so it exposes
 the same nested schema filters, publication filter and nested grouping controls
 as the full collection page. Grouped picker results also load every server page
 before client-side grouping.
+В Compose коллекция и окно выбора используют общую панель поиска с двумя
+закреплёнными меню. «Фильтры» меняет поля и группировку, «Источники» меняет
+книги. Выбор в каждом меню применяется отдельно. Отмена сохраняет исходный
+выбор, а сброс затрагивает только открытое меню. На узком экране у меню
+остаются иконки с доступными названиями, чтобы в строке было место для поиска.
 On phones the picker keeps the result list as its own vertical scroll container,
 so list swipes are handled before the surrounding dismissible sheet gesture.
 На ширине до 760 px показывается либо список, либо открытая карточка: режима

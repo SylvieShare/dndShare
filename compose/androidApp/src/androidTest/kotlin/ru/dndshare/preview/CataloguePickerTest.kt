@@ -45,10 +45,12 @@ class CataloguePickerTest {
         ui.onNodeWithText("Аврора").performClick()
         waitFor("Проверка выбора записи")
         val detail=ui.onNodeWithText("Проверка выбора записи",substring=true,useUnmergedTree=true)
-        ui.onNodeWithContentDescription("Фильтры и книги").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Фильтры").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Источники").assertDoesNotExist()
         detail.performTouchInput { swipeRight(startX=width*.25f,endX=width*.9f) }
         waitFor("Аврора")
-        ui.onNodeWithContentDescription("Фильтры и книги").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Фильтры").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Источники").assertIsDisplayed()
         ui.onNodeWithText("Проверка выбора записи",substring=true).assertDoesNotExist()
         ui.onNodeWithText("Буря").assertDoesNotExist()
     }
