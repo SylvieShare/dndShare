@@ -31,10 +31,11 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         let fixture = try JSONDecoder().decode(Fixture.self, from: data)
         let sheetPath = "/api/char/" + fixture.sheet
         let sheetURL = try XCTUnwrap(URL(string: "dndshare-preview://open/char/\(fixture.sheet)?tab=personality"))
+        let rosterURL = try XCTUnwrap(URL(string: "dndshare-preview://open/chars"))
+        let accountURL = try XCTUnwrap(URL(string: "dndshare-preview://open/account"))
 
         let app = XCUIApplication()
-        app.launch()
-        app.open(try XCTUnwrap(URL(string: "dndshare-preview://open/chars")))
+        app.open(rosterURL)
         try expectText("Вход в аккаунт", in: app)
         let login = app.textViews["Логин"].firstMatch
         try present(login, "Логин").tap()
@@ -45,6 +46,12 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         app.typeText("local-owner-pass")
         let submit = app.buttons.matching(identifier: "Войти").allElementsBoundByIndex.last { $0.isHittable }
         try XCTUnwrap(submit).tap()
+        try expectText("Аделина", in: app)
+        // Deliver the URL through iOS without asking XCTest to launch the app again.
+        XCUIDevice.shared.system.open(sheetURL)
+        try expectText("ПРОИСХОЖДЕНИЕ", in: app)
+        try expectText("Harbor", in: app)
+        XCUIDevice.shared.system.open(rosterURL)
         try present(element(containing: "Аделина", in: app), "Персонаж после входа").tap()
 
         try present(app.buttons["Личность"], "Вкладка личности").tap()
@@ -77,6 +84,18 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         attachment.name = "sheet-after-restart"
         attachment.lifetime = .keepAlways
         add(attachment)
+
+        XCUIDevice.shared.system.open(accountURL)
+        try expectText("release-owner", in: app)
+        try present(element(containing: "Действия аккаунта", in: app), "Меню аккаунта").tap()
+        try present(element(containing: "Выйти из аккаунта", in: app), "Действие выхода").tap()
+        try expectText("Выйти из аккаунта?", in: app)
+        try present(app.buttons["Выйти"], "Подтверждение выхода").tap()
+        try expectText("Вход в аккаунт", in: app)
+        app.terminate()
+        app.open(sheetURL)
+        try expectText("Доступ к листу закрыт", in: app)
+        XCTAssertFalse(element(containing: "From the GM", in: app).exists)
     }
 
     private func request(

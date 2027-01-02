@@ -60,7 +60,7 @@ func TestIOSSheetPostgres(t *testing.T) {
 	})
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
-		case "/api/user/auth", "/api/user/checkAuth", "/api/chars", actor:
+		case "/api/user/auth", "/api/user/checkAuth", "/api/user/logout", "/api/chars", actor:
 			_, userErr := r.Cookie(cookieSessionID)
 			_, sessionErr := r.Cookie(cookieSessionUUID)
 			t.Logf("iOS fixture %s %s, user cookie: %t, session cookie: %t", r.Method, r.URL.Path, userErr == nil, sessionErr == nil)
