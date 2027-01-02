@@ -5,7 +5,7 @@ import http from 'node:http'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
 import {fileURLToPath} from 'node:url'
-import {verifyLegacyLink} from '../../compose/scripts/menu-smoke.mjs'
+import {verifyAboutLegacyLink,verifyLegacyLink} from '../../compose/scripts/menu-smoke.mjs'
 import {textureSmoke} from '../../compose/scripts/texture-smoke.mjs'
 import {fixtureApi} from '../../compose/scripts/fixture-api.mjs'
 import {stageWebClient} from './web-client.mjs'
@@ -117,6 +117,14 @@ try {
       return result
     },write)
   }
+  active='standalone'
+  const standaloneMenu=await browser.newPage({viewport:{width:390,height:915}})
+  try {
+    await standaloneMenu.goto(origin+'/handbook')
+    await standaloneMenu.locator('#dnd-root canvas').first().waitFor({state:'visible'})
+    await verifyAboutLegacyLink(standaloneMenu,null)
+  } finally {await standaloneMenu.close()}
+  active='vue'
   await check('/','.home-hero','vue')
   const originalDrafts=await draft(true)
   assert.deepEqual(originalDrafts,['offline:dndshare-local','offline:dndshare-compose'])
@@ -158,6 +166,7 @@ try {
     await menu.waitForTimeout(600)
     await menu.screenshot({path:path.join(output,'primary-menu.png')})
     await verifyLegacyLink(menu,expected+'/handbook',false)
+    await verifyAboutLegacyLink(menu,expected+'/')
   } finally {await menu.close()}
   const legacy=await browser.newPage()
   const unsupportedPrimary=await browser.newPage()

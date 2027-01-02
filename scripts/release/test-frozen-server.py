@@ -116,8 +116,12 @@ def check_hosts(site, info):
         preview = (mode == "standalone" or host == "new.dndshare.ru" or
                    (mode == "primary" and host != "legacy.dndshare.ru"))
         check((b'id="dnd-root"' in html) == preview and (b'id="app"' in html) != preview, "Wrong SPA on " + host)
-        worker = site.request("/dnd-worker.js", host)[0]
+        check(site.request("/index.html", host)[0] == html, "Direct entry differs on " + host)
+        for path in ("/compose.html", "/legacy.html"):
+            site.request(path, host, expected=404)
+        worker, headers = site.request("/dnd-worker.js", host)
         check((b"self.bundle=" in worker) == preview, "Wrong worker on " + host)
+        check(headers.get("Cache-Control") == "no-cache", "Worker must revalidate on " + host)
         if preview:
             alternate = {"split": "https://dndshare.ru", "primary": "https://legacy.dndshare.ru", "standalone": ""}[mode]
             check(f'data-alternate="{alternate}"'.encode() in html, "Wrong fallback on " + host)
@@ -200,7 +204,7 @@ def check_release_pair(previous, candidate, frontend_update=False):
     check(previous["publicKey"].strip() == candidate["publicKey"].strip(), "Frontend signing key changed")
 
 
-def browser_rehearsal(first, second, dsn, cookie, output):
+def browser_rehearsal(first, second, dsn, cookie, output, candidate_mode):
     data = {"var": {"stats": {str(key): 0 for key in range(1, 7)}},
             "values": {"name": "Аделина", "hp": {"current": 21, "max": 29},
                        "notes": "Проверить карту библиотеки"}}
@@ -212,7 +216,7 @@ def browser_rehearsal(first, second, dsn, cookie, output):
     before = json.loads(first.request(path, cookie=cookie)[0])
     subprocess.run(["node", str(Path(__file__).with_name("frozen-browser-handoff.mjs"))],
                    input=json.dumps({"previous": first.port, "candidate": second.port,
-                                     "hero": hero, "output": str(output),
+                                     "candidateMode": candidate_mode, "hero": hero, "output": str(output),
                                      "session": {key: value.value for key, value in SimpleCookie(cookie).items()}}),
                    text=True, timeout=240, check=True)
     after = json.loads(first.request(path, cookie=cookie)[0])
@@ -278,7 +282,7 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
                 check_update_package(second, new, next_envelope)
                 second.authenticated(cookie, login)
                 if browser_output is not None:
-                    browser_rehearsal(first, second, dsn, cookie, browser_output)
+                    browser_rehearsal(first, second, dsn, cookie, browser_output, new.get("webClient", "split"))
                 if snapshots:
                     copied = exercise_snapshot(second, cookie)
                 if catalogue:

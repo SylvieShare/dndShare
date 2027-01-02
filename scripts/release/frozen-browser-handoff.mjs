@@ -8,9 +8,11 @@ import {waitForShell} from './switch-engines.mjs'
 import {offlineOriginEdit,waitForOrigin} from '../../compose/scripts/offline-origin-edit.mjs'
 import {join} from 'node:path'
 
-const {previous,candidate,hero,session,output}=JSON.parse(readFileSync(0,'utf8'))
+const {previous,candidate,candidateMode,hero,session,output}=JSON.parse(readFileSync(0,'utf8'))
 for(const port of [previous,candidate])assert.ok(Number.isInteger(port)&&port>0&&port<=65535)
 assert.notEqual(previous,candidate)
+assert.ok(['split','primary','standalone'].includes(candidateMode))
+const candidateHost=candidateMode==='split'?'new.dndshare.ru':'dndshare.ru'
 assert.match(hero,/^[a-f0-9-]{36}$/)
 assert.ok(output)
 mkdirSync(output,{recursive:true})
@@ -23,7 +25,7 @@ const server=http.createServer((req,res)=>{
     return
   }
   if(req.url.startsWith('/api/'))requests.push(req.method+' '+req.url.split('?')[0].slice(4))
-  const host=onCompose?'new.dndshare.ru':'dndshare.ru'
+  const host=onCompose?candidateHost:'dndshare.ru'
   const upstream=http.request({hostname:'127.0.0.1',port:onCompose?candidate:previous,
     path:req.url,method:req.method,headers:{...req.headers,host}},reply=>{
     res.writeHead(reply.statusCode,reply.headers)
@@ -107,7 +109,7 @@ try{
   }
   await recoverVueEdit(browser,origin,output,requests,mode=>{onCompose=mode!=='split'},
     false,{hero,authenticate,afterRestore})
-  console.log('Verified the same browser session across the two embedded sites on one origin')
+  console.log('Verified the same browser session on one origin',candidateMode,candidateHost)
 }finally{
   await browser?.close()
   server.closeAllConnections()

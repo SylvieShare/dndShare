@@ -95,6 +95,29 @@ export async function menuSmoke(page,url,capture,signedIn) {
   await verifyLegacyLink(page,'https://dndshare.ru/handbook',signedIn)
 }
 
+// The caller opens the guest handbook in a fresh 390 × 915 page.
+export async function verifyAboutLegacyLink(page,target) {
+  assert.ok(['127.0.0.1','localhost'].includes(new URL(page.url()).hostname))
+  await page.bringToFront()
+  await page.waitForTimeout(600)
+  await page.mouse.click(32,34)
+  await page.waitForTimeout(600)
+  await page.mouse.click(100,795)
+  const close=page.getByRole('button',{name:'Закрыть',exact:true})
+  const link=page.getByRole('button',{name:'Открыть прежнюю версию',exact:true})
+  await close.waitFor()
+  if(target){
+    const context=page.context()
+    await context.route('https://**',route=>route.fulfill({status:200,body:'legacy'}))
+    await link.waitFor()
+    const [request]=await Promise.all([
+      context.waitForEvent('request',{predicate:r=>r.isNavigationRequest()&&r.url().startsWith('https://'),timeout:5000}),
+      page.mouse.click(147,468),
+    ])
+    assert.equal(request.url(),target)
+  }else assert.equal(await link.count(),0)
+}
+
 export async function verifyLegacyLink(page,target,signedIn) {
   assert.ok(['127.0.0.1','localhost'].includes(new URL(page.url()).hostname))
   const context=page.context()

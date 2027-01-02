@@ -342,9 +342,12 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                                     text = {
                                         Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                             if (platform=="web") {
-                                                val browser=androidx.compose.ui.platform.LocalUriHandler.current
-                                                Text("В прежней версии нужно войти отдельно. Данные аккаунта общие.")
-                                                ShareTextButton({browser.openUri("https://dndshare.ru/")}) { Text("Открыть прежнюю версию") }
+                                                val legacy = navigation.legacyPage?.invoke("/")
+                                                if (!legacy.isNullOrEmpty()) {
+                                                    val browser = androidx.compose.ui.platform.LocalUriHandler.current
+                                                    Text("В прежней версии нужно войти отдельно. Данные аккаунта общие.")
+                                                    ShareTextButton({ browser.openUri(legacy) }) { Text("Открыть прежнюю версию") }
+                                                }
                                             } else Text("Данные аккаунта синхронизируются с dndshare.ru.")
                                             LocalLinkSettings.current?.let { open ->
                                                 var failed by remember { mutableStateOf(false) }
