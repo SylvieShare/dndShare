@@ -198,7 +198,7 @@ def vue_db(env, site, matrix, *, baseline):
 
 
 SPLIT_ONLY = {"Handoff", "PriorCommand"}
-DEV_CASES = {"NpcImpact", "Exchange", "Stock", "InventoryInstance", "WeaponInventory", "ManualAction", "Cast", "Creation", "Shared", "Display", "DisplayMaterials", "DisplayControls", "DisplayLinks", "MapScreen", "RosterVitals", "DndConditions"}
+DEV_CASES = {"NpcImpact", "Exchange", "Stock", "InventoryInstance", "WeaponInventory", "ManualAction", "Replacement", "Cast", "Creation", "Shared", "Display", "DisplayMaterials", "DisplayControls", "DisplayLinks", "MapScreen", "RosterVitals", "DndConditions"}
 
 
 def compose_db(env, site, requested=None, *, dev=False):

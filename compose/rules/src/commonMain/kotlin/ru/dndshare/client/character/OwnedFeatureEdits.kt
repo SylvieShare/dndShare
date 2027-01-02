@@ -119,8 +119,7 @@ fun removeOwnedFeature(
         "Замените выбранную способность через её набор при повышении уровня."
     }
     val rows=sheet.values[section.field].arrayValue()
-    fun key(row:JsonObject)=row.text("uid").ifBlank { row.text("id") }
-    val found=rows.singleOrNull { key(it.objectValue())==key(entry) }
+    val found=rows.singleOrNull { featureEntryKey(it.objectValue())==featureEntryKey(entry) }
     require(found==entry) { "Запись изменилась. Откройте лист заново." }
     val last=rows.count { it.referenceId()==id }==1
     val removed=rows.filterIsInstance<JsonObject>().filter {
@@ -129,17 +128,8 @@ fun removeOwnedFeature(
     val retained=rows.filterNot { it in removed }
     val changes=mutableListOf(SheetPatch(path=sheetPath("values",section.field),value=JsonArray(retained)))
     if (section==FeatureSection.Feat) changes+=featStatBonusPatches(sheet,entry,null,null)
-    val states=sheet.values["states"].arrayValue()
-    val next=states.filterNot { raw ->
-        val src=raw.objectValue()["source"].objectValue()
-        val bucket=src.text("value_id")
-        val owner=src["item_id"].referenceId()
-        val instance=src.text("entry_key")
-        src.text("kind") in setOf("ability","feature_action") &&
-            (bucket.isEmpty() || bucket==section.field) && owner!=null &&
-            removed.any { it.referenceId()==owner &&
-                (if (instance.isNotBlank()) instance==key(it) else retained.none { other -> other.referenceId()==owner }) }
+    statesAfterFeatureRemoval(sheet.values, section, removed, retained)?.let {
+        changes += SheetPatch(path = sheetPath("values", "states"), value = it)
     }
-    if (states!=next) changes+=SheetPatch(path=sheetPath("values","states"),value=JsonArray(next))
     return reconcileFeatures(sheet,changes,items,metadata,true)
 }

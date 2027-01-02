@@ -34,9 +34,13 @@ func TestComposeReplacementPostgres(t *testing.T) {
 				} else {
 					originalGrant = `,{"id":53,"key":"ability:811:spell:53","source":{"kind":"ability","item_id":811,"label":"Старая руна","casting_ability":6},"casting_ability":6}`
 					extra = `"abilities_class":[{"id":810},{"id":811,"selection_source":810,"uid":"original-rune","count":1,"resource_version":1,"choices":{"gift":[53]}}],
+ "abilities_story":[{"id":811,"uid":"second-rune","count":2,"resource_version":1}],
  "feature_choices":{"811":[53],"8110":["other"]},
  "states":[{"uid":"old","source":{"kind":"ability","item_id":811,"entry_key":"original-rune"}},
- {"uid":"spell","source":{"kind":"spell","item_id":811}},{"uid":"custom","source":{"kind":"manual"}}]`
+ {"uid":"class-only","source":{"kind":"feature_action","item_id":811,"value_id":"abilities_class"}},
+ {"uid":"spell","source":{"kind":"spell","item_id":811}},{"uid":"custom","source":{"kind":"manual"}},
+ {"uid":"story","source":{"kind":"feature_action","item_id":811,"value_id":"abilities_story","entry_key":"second-rune"}},
+ {"uid":"legacy","source":{"kind":"feature_action","item_id":811}}]`
 				}
 				doc := `{"values":{"name":"Аделина","lvl":{"level":4},"classes":[{"id":51,"name":"Бард","level":4}],
  "CON":{"value":{"base":14}},"CHA":{"value":{"base":18}},

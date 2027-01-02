@@ -63,11 +63,14 @@ class OwnedFeatureEditsTest {
         assertEquals(16,both.statScore("STR"))
         val statuses=JsonArray(ids.map { json("""{"source":{"kind":"ability","item_id":71,
             "value_id":"abilities_feats","entry_key":"$it"}}""") })
-        val current=both.applyList(listOf(SheetPatch(path=sheetPath("values","states"),value=statuses)))
+        val legacy = json("""{"uid":"ambiguous","source":{"kind":"feature_action","item_id":71}}""")
+        val current=both.applyList(listOf(SheetPatch(path=sheetPath("values","states"),value=JsonArray(statuses+legacy))))
         val final=current.applyList(removeOwnedFeature(current,FeatureSection.Feat,current.feats().first(),source,metadata))
         assertEquals(ids.last(),final.feats().single().text("uid"))
         assertEquals(15,final.statScore("STR"))
-        assertEquals(listOf(statuses.last()),final.values["states"].arrayValue())
+        assertEquals(listOf(statuses.last(),legacy),final.values["states"].arrayValue())
+        val none=final.applyList(removeOwnedFeature(final,FeatureSection.Feat,final.feats().single(),source,metadata))
+        assertTrue(none.values["states"].arrayValue().isEmpty())
     }
 
     @Test fun childSelectionCannotBeReplacedAndParentRemovalClearsOnlyItsOwnGroup() {

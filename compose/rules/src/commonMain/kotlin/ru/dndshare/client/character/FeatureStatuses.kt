@@ -19,8 +19,9 @@ fun statusEffectLinks(item: CatalogueItem): List<JsonObject> =
         )
     }
 
-fun featureEntryKey(feature: OwnedFeature) =
-    feature.entry.text("uid").ifBlank { feature.entry.text("id") }
+internal fun featureEntryKey(row: JsonObject) = row.text("uid").ifBlank { row.text("id") }
+
+fun featureEntryKey(feature: OwnedFeature) = featureEntryKey(feature.entry)
 
 fun featureEntryPath(sheet: CharacterSheet, feature: OwnedFeature): List<JsonElement> =
     if (feature.key == "magic_items")
@@ -32,13 +33,46 @@ fun featureEntryPath(sheet: CharacterSheet, feature: OwnedFeature): List<JsonEle
                 feature.entry["uid"] ?: feature.entry.getValue("id"),
             )
 
-fun linkedStatusSource(feature: OwnedFeature, link: JsonObject) = buildJsonObject {
-    put("kind", "ability")
+internal fun featureStatusSource(
+    feature: OwnedFeature, kind: String, label: String, linkKey: String? = null,
+) = buildJsonObject {
+    put("kind", kind)
     put("item_id", feature.item.id)
     put("value_id", feature.key)
     put("entry_key", featureEntryKey(feature))
-    put("link_key", link.text("key"))
-    put("label", feature.item.name)
+    if (linkKey != null) put("link_key", linkKey)
+    put("label", label)
+}
+
+fun linkedStatusSource(feature: OwnedFeature, link: JsonObject) =
+    featureStatusSource(feature, "ability", feature.item.name, link.text("key"))
+
+/** Old effects can omit the section or UID. Keep them while a possible owner survives. */
+internal fun statesAfterFeatureRemoval(
+    values: Map<String, JsonElement>,
+    section: FeatureSection,
+    removed: List<JsonObject>,
+    retained: List<JsonElement>,
+): JsonArray? {
+    val states = values["states"] as? JsonArray ?: return null
+    if (removed.isEmpty()) return null
+    val candidates = FeatureSection.entries.associateWith {
+        if (it == section) retained else values[it.field].arrayValue()
+    }
+    val next = states.filterNot { raw ->
+        val source = raw.objectValue()["source"].objectValue()
+        val item = source["item_id"].referenceId()
+        val entry = source.text("entry_key")
+        val field = source.text("value_id")
+        if (item == null || source.text("kind") !in setOf("ability", "feature_action") ||
+            field.isNotEmpty() && field != section.field) return@filterNot false
+        fun matches(row: JsonElement) = row.referenceId() == item &&
+            (entry.isEmpty() || entry == featureEntryKey(row.objectValue()))
+        removed.any(::matches) && candidates.none { (bucket, rows) ->
+            (field.isEmpty() || field == bucket.field) && rows.any(::matches)
+        }
+    }
+    return JsonArray(next).takeUnless { it == states }
 }
 
 fun linkedStatusActive(sheet: CharacterSheet, feature: OwnedFeature, link: JsonObject): Boolean {

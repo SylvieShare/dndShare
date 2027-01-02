@@ -191,9 +191,8 @@ fun featureActionPatches(
     val created =
         createStatusInstance(
             effect,
-            buildJsonObject {
+            action.feature?.let { featureStatusSource(it, "feature_action", action.title) } ?: buildJsonObject {
                 put("kind", "feature_action")
-                action.feature?.let { put("item_id", it.item.id) }
                 put("label", action.title)
             },
             buildJsonObject {

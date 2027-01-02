@@ -10,28 +10,16 @@ internal fun updateClassAbilities(
     items: Map<Long, CatalogueItem>,
 ) {
     val old = values["abilities_class"].arrayValue().map { it.objectValue() }
-    val previous = old.associateBy { it.referenceId() }
-    val retained = next.mapNotNull { it.referenceId() }.toSet()
-    val removed = old.filter { it.referenceId() !in retained }
+    fun identity(row: JsonObject) = row.referenceId() to featureEntryKey(row)
+    val previous = old.associateBy(::identity)
+    val retained = next.map { identity(it.objectValue()) }.toSet()
+    val removed = old.filter { identity(it) !in retained }
     val changed = next.map { it.objectValue() }.filter { entry ->
-        val before = previous[entry.referenceId()]
+        val before = previous[identity(entry)]
         before == null || before["choices"] != entry["choices"]
     }
     values["abilities_class"] = JsonArray(next)
-    if (removed.isNotEmpty() && values["states"] is JsonArray) {
-        values["states"] = JsonArray(values["states"].arrayValue().filterNot { raw ->
-            val source = raw.objectValue()["source"].objectValue()
-            val owner = source["item_id"].referenceId()
-            val bucket = source.text("value_id")
-            val instance = source.text("entry_key")
-            owner != null && (bucket.isEmpty() || bucket == "abilities_class") &&
-                source.text("kind") in setOf("ability", "feature_action") &&
-                removed.any { row ->
-                    row.referenceId() == owner &&
-                        (instance.isBlank() || instance == row.text("uid").ifBlank { row.text("id") })
-                }
-        })
-    }
+    statesAfterFeatureRemoval(values, FeatureSection.Class, removed, next)?.let { values["states"] = it }
     val index = values["feature_choices"].objectValue().toMutableMap()
     val replaced = (removed + changed).mapNotNull { it.referenceId() }.toSet()
     index.keys.removeAll { it.substringBefore(':').toLongOrNull() in replaced }

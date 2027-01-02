@@ -48,7 +48,9 @@ try {
     assert.deepEqual(v.spells.slot_pools.long_rest.slice(5),[{level:3,total:2,used:0}])
   }else{
     assert.deepEqual(v.feature_choices,{'8110':['other']})
-    assert.deepEqual(v.states,original.states.slice(1))
+    assert.deepEqual(v.states,original.states.slice(2))
+    assert.deepEqual(v.abilities_story,original.abilities_story)
+    assert.equal(v.abilities_story[0].count,2)
     assert.deepEqual(v.abilities_class.map(a=>a.id),[810,812])
     const added=v.abilities_class[1]
     assert.equal(added.count,3)
