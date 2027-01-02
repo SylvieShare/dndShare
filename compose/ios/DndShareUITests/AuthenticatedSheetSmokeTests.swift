@@ -36,16 +36,7 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
 
         let app = XCUIApplication()
         app.open(rosterURL)
-        try expectText("Вход в аккаунт", in: app)
-        let login = app.textViews["Логин"].firstMatch
-        try present(login, "Логин").tap()
-        app.typeText("release-owner")
-        let secure = app.secureTextFields["Пароль"].firstMatch
-        let password = secure.exists ? secure : app.textViews["Пароль"].firstMatch
-        try present(password, "Пароль").tap()
-        app.typeText("local-owner-pass")
-        let submit = app.buttons.matching(identifier: "Войти").allElementsBoundByIndex.last { $0.isHittable }
-        try XCTUnwrap(submit).tap()
+        try signInAsOwner(app)
         try expectText("Аделина", in: app)
         // Deliver the URL through iOS without asking XCTest to launch the app again.
         XCUIDevice.shared.system.open(sheetURL)
@@ -97,6 +88,25 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         app.open(sheetURL)
         try expectText("Доступ к листу закрыт", in: app)
         XCTAssertFalse(element(containing: "From the GM", in: app).exists)
+
+        XCUIDevice.shared.system.open(rosterURL)
+        try signInAsOwner(app)
+        try expectText("Аделина", in: app)
+        XCUIDevice.shared.system.open(sheetURL)
+        try expectText("From the GM", in: app)
+    }
+
+    @MainActor
+    private func signInAsOwner(_ app: XCUIApplication) throws {
+        try expectText("Вход в аккаунт", in: app)
+        try present(app.textViews["Логин"].firstMatch, "Логин").tap()
+        app.typeText("release-owner")
+        let secure = app.secureTextFields["Пароль"].firstMatch
+        let password = secure.exists ? secure : app.textViews["Пароль"].firstMatch
+        try present(password, "Пароль").tap()
+        app.typeText("local-owner-pass")
+        let submit = app.buttons.matching(identifier: "Войти").allElementsBoundByIndex.last { $0.isHittable }
+        try XCTUnwrap(submit).tap()
     }
 
     private func request(

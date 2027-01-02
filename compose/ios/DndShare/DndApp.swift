@@ -13,7 +13,11 @@ private final class Stream: NSObject, IosStream {
 }
 
 private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, UIDocumentPickerDelegate {
-    private static let sessionCookieNames: Set<String> = ["sylvieshare-session-id", "sylvieshare-session-uuid"]
+    private struct Authentication: Decodable {
+        let auth: Bool
+    }
+
+    private let sessionCookies = SessionCookies()
     weak var root: UIViewController?
     private var photoReply: IosReply?
     private var photoLimit = 0
@@ -71,7 +75,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             guard path.hasPrefix("/api/sessions/") || path.hasPrefix("/api/public/sessions/"),
                   let url = URL(string: origin + path) else { return }
             do {
-                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 65)
+                var request = sessionCookies.request(to: url, timeout: 65)
                 request.setValue("text/event-stream", forHTTPHeaderField: "Accept")
                 let (stream, response) = try await URLSession.shared.bytes(for: request)
                 guard (response as? HTTPURLResponse)?.statusCode == 200 else { return }
@@ -97,22 +101,38 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
             return
         }
         #endif
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        let loggingOut = method == "POST" && path == "/api/user/logout"
+        let loggingIn = method == "POST" && path == "/api/user/auth"
+        let registering = method == "POST" && path == "/api/user/registration"
+        let logoutCookies = loggingOut ? sessionCookies.currentSession(at: url) : []
+        let temporarySession = loggingIn || registering ? sessionCookies.temporarySignInSession() : nil
+        let session = temporarySession ?? URLSession.shared
+        var request = sessionCookies.request(to: url, timeout: 30, usesTemporaryCookies: temporarySession != nil)
         request.httpMethod = image ? "GET" : method
         if let body {
             request.httpBody = Data(body.utf8)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         }
-        let session = URLSession.shared
-        let cookieStorage = method == "POST" && path == "/api/user/logout" ? session.configuration.httpCookieStorage : nil
-        let logoutCookies = cookieStorage?.cookies(for: url)?.filter { Self.sessionCookieNames.contains($0.name) } ?? []
-        session.dataTask(with: request) { data, reply, _ in
+        session.dataTask(with: request) { [sessionCookies] data, reply, _ in
+            defer { temporarySession?.finishTasksAndInvalidate() }
             let response = reply as? HTTPURLResponse
             let code = response?.statusCode ?? 0
-            if code == 200, response?.url == url, let cookieStorage {
-                for cookie in logoutCookies { cookieStorage.deleteCookie(cookie) }
-            }
             let bytes = data ?? Data()
+            if code == 200, response?.url == url {
+                do {
+                    if loggingOut {
+                        try sessionCookies.endSession(logoutCookies)
+                    } else if let temporarySession {
+                        let authenticated = (try? JSONDecoder().decode(Authentication.self, from: bytes))?.auth == true
+                        if registering || authenticated {
+                            try sessionCookies.acceptSession(from: temporarySession, at: url)
+                        }
+                    }
+                } catch {
+                    result.finish(status: 500, body: "")
+                    return
+                }
+            }
             if image && bytes.count > 8 * 1024 * 1024 {
                 result.finish(status: 413, body: "")
                 return
@@ -340,7 +360,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(name)\"\r\nContent-Type: \(mime)\r\n\r\n".utf8))
         body.append(data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        var request = sessionCookies.request(to: url, timeout: 60)
         request.httpMethod = "POST"
         if path.contains("/preview?signature=") {
             body = data
@@ -476,7 +496,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
                     guard total == length else { result.finish(status: 400, body: ""); return }
                     try out.write(contentsOf: Data("\r\n--\(boundary)--\r\n".utf8))
                 }
-                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 180)
+                var request = self.sessionCookies.request(to: url, timeout: 180)
                 request.httpMethod = "POST"
                 request.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
                 let session = URLSession(configuration: .default, delegate: PhotoDelegate(), delegateQueue: nil)

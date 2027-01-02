@@ -42,7 +42,7 @@
         };
         110000000000000000000011 = {
             isa = PBXGroup;
-            children = (110000000000000000000020, 110000000000000000000028);
+            children = (110000000000000000000020, 110000000000000000000029, 110000000000000000000028);
             path = DndShare;
             sourceTree = "<group>";
         };
@@ -57,6 +57,8 @@
         110000000000000000000025 = { isa = PBXBuildFile; fileRef = 110000000000000000000020; };
         110000000000000000000027 = { isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = DndShare.xcconfig; sourceTree = "<group>"; };
         110000000000000000000028 = { isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DndShare.entitlements; sourceTree = "<group>"; };
+        110000000000000000000029 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionCookies.swift; sourceTree = "<group>"; };
+        11000000000000000000002A = { isa = PBXBuildFile; fileRef = 110000000000000000000029; };
         110000000000000000000030 = {
             isa = PBXShellScriptBuildPhase;
             alwaysOutOfDate = 1;
@@ -72,7 +74,7 @@
         110000000000000000000031 = {
             isa = PBXSourcesBuildPhase;
             buildActionMask = 2147483647;
-            files = (110000000000000000000025, 110000000000000000000071, 110000000000000000000072, 110000000000000000000073,);
+            files = (110000000000000000000025, 11000000000000000000002A, 110000000000000000000071, 110000000000000000000072, 110000000000000000000073,);
             runOnlyForDeploymentPostprocessing = 0;
         };
         110000000000000000000032 = {

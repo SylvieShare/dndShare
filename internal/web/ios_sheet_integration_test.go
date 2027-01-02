@@ -65,6 +65,7 @@ func TestIOSSheetPostgres(t *testing.T) {
 	var observations sync.Mutex
 	postLogoutReads := make(map[string]sessionCookies)
 	var loggedOutSession string
+	waitingForNewLogin := false
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/user/auth", "/api/user/checkAuth", "/api/user/logout", "/api/chars", actor:
@@ -77,10 +78,14 @@ func TestIOSSheetPostgres(t *testing.T) {
 			case "/api/user/logout":
 				if cookies.user && cookies.session {
 					loggedOutSession = sessionCookie.Value
+					waitingForNewLogin = true
 				}
-			case "/api/user/checkAuth", actor:
-				if loggedOutSession != "" {
+			case "/api/user/checkAuth", actor, "/api/user/auth":
+				if waitingForNewLogin {
 					postLogoutReads[r.URL.Path] = cookies
+					if r.URL.Path == "/api/user/auth" {
+						waitingForNewLogin = false
+					}
 				}
 			}
 			observations.Unlock()
@@ -111,7 +116,7 @@ func TestIOSSheetPostgres(t *testing.T) {
 	}
 
 	observations.Lock()
-	for _, path := range []string{"/api/user/checkAuth", actor} {
+	for _, path := range []string{"/api/user/checkAuth", actor, "/api/user/auth"} {
 		if cookies, ok := postLogoutReads[path]; !ok || cookies.user || cookies.session {
 			t.Errorf("expected a request without session cookies after logout at %s: seen=%t, user=%t, session=%t",
 				path, ok, cookies.user, cookies.session)
