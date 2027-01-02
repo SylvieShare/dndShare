@@ -32,11 +32,11 @@ final class NavigationSmokeTests: XCTestCase {
         app.launch()
         expectText("Справочник", in: app)
         app.open(wizard)
-        let field = app.textFields.matching(NSPredicate(format: "value == %@", original)).firstMatch
+        let field = draftName(original, in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 45), "Expected the guest fixture in the identity field")
         field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
         field.typeText(" II")
-        let edited = app.textFields.matching(NSPredicate(format: "value == %@", changed)).firstMatch
+        let edited = draftName(changed, in: app)
         XCTAssertTrue(edited.waitForExistence(timeout: 10))
         let close = app.buttons["Закрыть"].firstMatch
         XCTAssertTrue(close.exists)
@@ -61,6 +61,11 @@ final class NavigationSmokeTests: XCTestCase {
         back.tap()
         XCTAssertTrue(edited.waitForExistence(timeout: 20), "Preview must keep the original draft")
         record("guest-draft-restored", in: app)
+    }
+
+    @MainActor
+    private func draftName(_ value: String, in app: XCUIApplication) -> XCUIElement {
+        app.textViews.matching(NSPredicate(format: "label == %@ AND value == %@", "Имя персонажа", value)).firstMatch
     }
 
     @MainActor
