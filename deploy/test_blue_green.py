@@ -1,4 +1,5 @@
 """Exercise the actual shell controller with isolated services, nginx and HTTP probes."""
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -9,6 +10,7 @@ import unittest
 DEPLOY = Path(__file__).resolve().parent
 BASH = shutil.which('bash') if os.name != 'nt' else r'C:\Program Files\Git\bin\bash.exe'
 OLD, NEW = 'a' * 40, 'b' * 40
+LOADER = 'static/compose-' + 'c' * 24 + '/start.js'
 
 
 def posix_path(path):
@@ -43,7 +45,7 @@ install_launcher
             else:
                 self.assertEqual(args[2], 'dndshare-run.sh')
 
-    def rollout(self, failure=None, rollback=False):
+    def rollout(self, failure=None, rollback=False, mode='split', use_tls=True):
         with tempfile.TemporaryDirectory(prefix='dndshare-blue-green-') as temporary:
             home = Path(temporary)
             root, state, system, binary = [home / name for name in ('dndshare-deployment', 'mock', 'etc', 'bin')]
@@ -55,13 +57,25 @@ install_launcher
             (root / 'releases' / OLD / 'nginx-dndshare-http.conf').write_text('old site', encoding='utf8')
             (root / 'releases' / NEW / 'commit').write_text(NEW, encoding='utf8')
             (root / 'releases' / NEW / 'nginx-dndshare-http.conf').write_text('new site', encoding='utf8')
+            for commit, client in ((OLD, 'split'), (NEW, mode)):
+                release = root / 'releases' / commit
+                (release / 'nginx-dndshare.conf').write_text(f'{commit} TLS site', encoding='utf8')
+                self.write_site(release, client)
+            if use_tls:
+                for host in ('dndshare.ru', 'new.dndshare.ru', 'legacy.dndshare.ru'):
+                    certificate = system / 'letsencrypt/live' / host / 'fullchain.pem'
+                    certificate.parent.mkdir(parents=True)
+                    certificate.write_text('configured', encoding='utf8')
             (root / 'active').write_text('blue', encoding='utf8')
             (root / 'previous').write_text('green', encoding='utf8')
             (state / 'up-8080').write_text(OLD, encoding='utf8')
             (state / 'proxy').write_text('8080', encoding='utf8')
+            (state / 'operations').touch()
             (system / 'nginx' / 'conf.d' / 'dndshare-upstream.conf').write_text('upstream dndshare_backend { server 127.0.0.1:8080; }', encoding='utf8')
             (system / 'nginx' / 'sites-available' / 'dndshare').write_text('old site', encoding='utf8')
-            if failure:
+            if failure == 'wrong-mode':
+                (root / 'releases' / NEW / 'web-client').write_text('vue\n', encoding='utf8')
+            elif failure:
                 (state / failure).touch()
             controller = home / 'activate.sh'
             controller.write_bytes((DEPLOY / 'activate-release.sh').read_text(encoding='utf8').encode('utf8'))
@@ -101,12 +115,82 @@ fi
             proxy = (state / 'proxy').read_text(encoding='utf8').strip()
             return result, active, operations, up, proxy
 
+    def write_site(self, release, client):
+        (release / 'web-client').write_text(client + '\n', encoding='utf8')
+        site = {}
+        if client != 'vue':
+            site.update({'compose.html': f'<script src="/{LOADER}"></script>\n'.encode(),
+                         'dnd-worker.js': b'self.bundle="compose"', LOADER: b'load wasm'})
+        if client != 'standalone':
+            site['legacy.html' if client == 'primary' else 'index.html'] = b'vue entry'
+        # Git Bash and Linux can emit different sha256sum filename markers.
+        lines = []
+        for i, (name, body) in enumerate(site.items()):
+            output = release / name
+            output.parent.mkdir(parents=True, exist_ok=True)
+            output.write_bytes(body)
+            marker = '*' if i % 2 else ' '
+            lines.append(f'{hashlib.sha256(body).hexdigest()} {marker}./{name}\n')
+        (release / 'frontend.sha256').write_bytes(''.join(lines).encode())
+
     def test_switch_waits_for_readiness_and_recovers_jobs_after_old_process_stops(self):
         result, active, operations, up, proxy = self.rollout()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual((active, up, proxy), ('green', [8081], '8081'))
         self.assertLess(operations.index('reload nginx'), operations.index('stop dndshare@blue'))
         self.assertLess(operations.index('stop dndshare@blue'), operations.index('activate 8081'))
+        for host in ('dndshare.ru', 'www.dndshare.ru', 'new.dndshare.ru', 'legacy.dndshare.ru'):
+            self.assertLess(operations.index(f'8081 direct {host}/handbook'), operations.index('reload nginx'))
+            self.assertLess(operations.index(f'8081 proxy {host}/handbook'), operations.index('stop dndshare@blue'))
+
+    def test_primary_and_standalone_switch_and_rollback(self):
+        for mode in ('primary', 'standalone'):
+            with self.subTest(mode=mode):
+                result, active, operations, up, proxy = self.rollout(rollback=True, mode=mode)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertEqual((active, up, proxy), ('blue', [8080], '8080'))
+                self.assertIn(f'8081 proxy dndshare.ru/{LOADER}', operations)
+                self.assertEqual(f'8081 proxy legacy.dndshare.ru/{LOADER}' in operations, mode == 'standalone')
+                self.assertNotIn(f'8080 proxy dndshare.ru/{LOADER}', operations)
+
+    def test_vue_only_release_uses_vue_on_new_host(self):
+        result, active, operations, _, _ = self.rollout(mode='vue')
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(active, 'green')
+        self.assertIn('8081 proxy new.dndshare.ru/handbook', operations)
+        self.assertNotIn('8081 proxy new.dndshare.ru/dnd-worker.js', operations)
+
+    def test_http_bootstrap_checks_both_main_hosts(self):
+        result, active, operations, _, _ = self.rollout(use_tls=False)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(active, 'green')
+        self.assertIn('8081 proxy www.dndshare.ru/handbook', operations)
+        self.assertNotIn('8081 proxy new.dndshare.ru/handbook', operations)
+
+    def test_bad_client_is_rejected_before_switching_nginx(self):
+        result, active, operations, up, proxy = self.rollout('wrong-entry')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Release checksum differs: new.dndshare.ru/handbook', result.stderr)
+        self.assertNotIn('reload nginx', operations)
+        self.assertEqual((active, up, proxy), ('blue', [8080], '8080'))
+
+    def test_inventory_must_match_requested_mode_before_starting_candidate(self):
+        result, active, operations, up, proxy = self.rollout('wrong-mode')
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('Invalid release site inventory for the requested mode', result.stderr)
+        self.assertEqual(operations, [])
+        self.assertEqual((active, up, proxy), ('blue', [8080], '8080'))
+
+    def test_nginx_wrong_worker_or_redirect_restores_old_routing(self):
+        for failure, diagnostic in (('wrong-worker', 'Release checksum differs'), ('redirect-loader', 'HTTP site check failed')):
+            with self.subTest(failure=failure):
+                result, active, operations, up, proxy = self.rollout(failure)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(diagnostic + ': new.dndshare.ru/', result.stderr)
+                self.assertEqual(operations.count('reload nginx'), 2)
+                self.assertNotIn('stop dndshare@blue', operations)
+                self.assertNotIn('activate 8081', operations)
+                self.assertEqual((active, up, proxy), ('blue', [8080], '8080'))
 
     def test_failed_candidate_or_nginx_keeps_the_previous_release(self):
         for failure in ('fail-health', 'fail-config', 'fail-reload', 'fail-proxy', 'fail-activate'):

@@ -27,8 +27,16 @@ systemctl)
   esac
   ;;
 curl)
-  address=''
-  for value in "$@"; do [[ "$value" != http* ]] || address="$value"; done
+  address='' output='' host=dndshare.ru
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -o) output="$2"; shift ;;
+      -H) host="${2#Host: }"; shift ;;
+      https://*) address="$1"; host="${1#https://}"; host="${host%%/*}" ;;
+      http://*) address="$1" ;;
+    esac
+    shift
+  done
   port="$(sed -n 's#http://127.0.0.1:\([0-9]*\)/.*#\1#p' <<< "$address")"
   if [[ "$address" == *'/internal/deployment/activate?'* ]]; then
     echo "activate $port" >> "$state/operations"
@@ -38,13 +46,49 @@ curl)
     echo '{"active":true}'
     exit 0
   fi
+  route="/${address#*://*/}"
+  endpoint=direct
   if [[ -z "$port" ]]; then
     [[ ! -f "$state/fail-proxy" ]] || exit 22
     port="$(cat "$state/proxy")"
+    endpoint=proxy
   fi
   [[ "$port" != 8081 || ! -f "$state/fail-health" ]] || exit 22
   [[ -f "$state/up-$port" ]] || exit 22
-  printf '{"status":"ok","commitSha":"%s"}\n' "$(cat "$state/up-$port")"
+  commit="$(cat "$state/up-$port")"
+  if [[ -z "$output" ]]; then
+    printf '{"status":"ok","commitSha":"%s"}\n' "$commit"
+    exit 0
+  fi
+  printf '%s %s %s%s\n' "$port" "$endpoint" "$host" "$route" >> "$state/operations"
+  directory="$root/releases/$commit"
+  entry=compose.html
+  if [[ -f "$directory/index.html" && ( "$host" != new.dndshare.ru || ! -f "$directory/compose.html" ) ]] ||
+    [[ "$port" == 8081 && "$host" == new.dndshare.ru && -f "$state/wrong-entry" ]]; then
+    entry=index.html
+  elif [[ -f "$directory/legacy.html" && "$host" == legacy.dndshare.ru ]]; then
+    entry=legacy.html
+  fi
+  case "$route" in
+    /api/health) printf '{"status":"ok","commitSha":"%s"}\n' "$commit" > "$output" ;;
+    /handbook) cp "$directory/$entry" "$output" ;;
+    /dnd-worker.js)
+      if [[ "$entry" != compose.html || ( "$endpoint" == proxy && "$host" == new.dndshare.ru && -f "$state/wrong-worker" ) ]]; then
+        printf 'self.registration.unregister()\n' > "$output"
+      else
+        cp "$directory/dnd-worker.js" "$output"
+      fi
+      ;;
+    /static/*/start.js)
+      cp "$directory$route" "$output"
+      if [[ "$endpoint" == proxy && "$host" == new.dndshare.ru && -f "$state/redirect-loader" ]]; then
+        printf 302
+        exit 0
+      fi
+      ;;
+    *) exit 22 ;;
+  esac
+  printf 200
   ;;
 *) echo "Unexpected mock command: $command" >&2; exit 2 ;;
 esac

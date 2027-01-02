@@ -43,15 +43,113 @@ set_upstream() {
   sudo install -m 644 "$stage/upstream.next" "$upstream.next"
   sudo mv -f -- "$upstream.next" "$upstream"
 }
-proxy_ready() {
-  local expected="$1" health
-  for _ in $(seq 1 "${DNDSHARE_PROXY_ATTEMPTS:-15}"); do
-    if sudo test -s "$system_root/letsencrypt/live/dndshare.ru/fullchain.pem"; then
-      health="$(curl -fsS --max-time 3 --resolve dndshare.ru:443:127.0.0.1 https://dndshare.ru/api/health 2>/dev/null || true)"
+declare -A site_hashes=()
+
+read_site_inventory() {
+  local inventory="$1" requested="${2:-}" digest filename layout
+  site_hashes=()
+  while read -r digest filename; do
+    case "$filename" in
+      index.html|legacy.html|compose.html|dnd-worker.js|static/compose-*/start.js)
+        [[ "$digest" =~ ^[0-9a-f]{64}$ && -z "${site_hashes[$filename]:-}" ]] || return 1
+        site_hashes[$filename]="$digest"
+        ;;
+    esac
+  done < <(awk '{ sub(/^\*?\.\//, "", $2); print $1, $2 }' "$inventory")
+  if [[ -n "${site_hashes[compose.html]:-}" ]]; then
+    [[ -n "${site_hashes[dnd-worker.js]:-}" ]] || return 1
+    if [[ -n "${site_hashes[index.html]:-}" ]]; then
+      [[ -z "${site_hashes[legacy.html]:-}" ]] || return 1
+      layout=split
+    elif [[ -n "${site_hashes[legacy.html]:-}" ]]; then
+      layout=primary
     else
-      health="$(curl -fsS --max-time 3 -H 'Host: dndshare.ru' http://127.0.0.1/api/health 2>/dev/null || true)"
+      layout=standalone
     fi
-    [[ "$health" == *'"status":"ok"'* && "$health" == *"\"commitSha\":\"$expected\""* ]] && return 0
+  else
+    [[ -n "${site_hashes[index.html]:-}" && -z "${site_hashes[legacy.html]:-}" ]] || return 1
+    layout=vue
+  fi
+  [[ -z "$requested" || "$requested" == "$layout" ]]
+}
+
+site_response() {
+  local host="$1" address="$2" route="$3" digest="$4" status
+  shift 4
+  status="$(curl -fsS --noproxy '*' --max-time 4 -o "$stage/site-response" -w '%{http_code}' \
+    "$@" "$address$route")" && [[ "$status" == 200 ]] || {
+    echo "HTTP site check failed: $host$route" >&2
+    return 1
+  }
+  if [[ -n "$digest" ]] && ! printf '%s  %s\n' "$digest" "$stage/site-response" | sha256sum --status -c -; then
+    echo "Release checksum differs: $host$route" >&2
+    return 1
+  fi
+}
+
+check_site() {
+  local endpoint="$1" expected="$2" host address cert entry loader worker
+  local -a connection
+  for host in dndshare.ru www.dndshare.ru new.dndshare.ru legacy.dndshare.ru; do
+    if [[ "$endpoint" != proxy ]]; then
+      address="http://127.0.0.1:$endpoint"
+      connection=(-H "Host: $host")
+    else
+      cert="$host"
+      [[ "$cert" != www.dndshare.ru ]] || cert=dndshare.ru
+      if sudo test -s "$system_root/letsencrypt/live/$cert/fullchain.pem"; then
+        address="https://$host"
+        connection=(--resolve "$host:443:127.0.0.1")
+      else
+        # A fresh installation can serve the main hosts by HTTP before ACME.
+        [[ "$cert" == dndshare.ru ]] || continue
+        address='http://127.0.0.1'
+        connection=(-H "Host: $host")
+      fi
+      site_response "$host" "$address" /api/health '' "${connection[@]}" || return 1
+      grep -Fq '"status":"ok"' "$stage/site-response" &&
+        grep -Fq "\"commitSha\":\"$expected\"" "$stage/site-response" || {
+        echo "Nginx did not return commit $expected on $host" >&2
+        return 1
+      }
+    fi
+    [[ ${#site_hashes[@]} -gt 0 ]] || continue # Older rollback without an inventory.
+    entry=index.html
+    if [[ -n "${site_hashes[legacy.html]:-}" && "$host" == legacy.dndshare.ru ]]; then
+      entry=legacy.html
+    elif [[ -n "${site_hashes[compose.html]:-}" ]] &&
+      [[ "$host" == new.dndshare.ru || -z "${site_hashes[index.html]:-}" ]]; then
+      entry=compose.html
+    fi
+    site_response "$host" "$address" /handbook "${site_hashes[$entry]}" "${connection[@]}" || return 1
+    [[ -n "${site_hashes[compose.html]:-}" ]] || continue
+    worker="${site_hashes[dnd-worker.js]}"
+    if [[ "$entry" == compose.html ]]; then
+      loader="$(sed -nE 's#.*src="/(static/compose-[a-f0-9]{24}/start\.js)".*#\1#p' "$stage/site-response")"
+      if [[ ! "$loader" =~ ^static/compose-[a-f0-9]{24}/start\.js$ || -z "${site_hashes[$loader]:-}" ]]; then
+        echo "Missing release loader for $host" >&2
+        return 1
+      fi
+      site_response "$host" "$address" /dnd-worker.js "$worker" "${connection[@]}" &&
+        site_response "$host" "$address" "/$loader" "${site_hashes[$loader]}" "${connection[@]}" || return 1
+    else
+      site_response "$host" "$address" /dnd-worker.js '' "${connection[@]}" &&
+        grep -Fq 'self.registration.unregister()' "$stage/site-response" &&
+        ! grep -Fq 'self.bundle=' "$stage/site-response" || {
+        echo "Release worker failed to retire: $host" >&2
+        return 1
+      }
+    fi
+  done
+}
+
+proxy_ready() {
+  local expected="$1"
+  for _ in $(seq 1 "${DNDSHARE_PROXY_ATTEMPTS:-15}"); do
+    if check_site proxy "$expected"; then
+      echo "Nginx confirmed the release on the configured hosts: $expected"
+      return 0
+    fi
     sleep 1
   done
   echo 'Nginx did not confirm the candidate release.' >&2
@@ -106,13 +204,26 @@ restore() {
 }
 
 switch_release() {
-  local commit="$1" directory="$2" port
+  local commit="$1" directory="$2" port mode=''
   candidate_started=false
   switched=false
   finished=false
   old_slot="$(active_slot)"
   old_commit="$(health_commit "$(slot_port "$old_slot")")"
   old_previous="$(cat "$root/previous" 2>/dev/null || true)"
+  if [[ -f "$directory/web-client" ]]; then
+    mode="$(cat "$directory/web-client")"
+    case "$mode" in vue|split|primary|standalone) ;; *) echo 'Invalid release site mode.' >&2; return 1 ;; esac
+  fi
+  if [[ -f "$directory/frontend.sha256" || -n "$mode" ]]; then
+    read_site_inventory "$directory/frontend.sha256" "$mode" || {
+      echo 'Invalid release site inventory for the requested mode.' >&2
+      return 1
+    }
+  else
+    site_hashes=()
+    echo 'Previous release has no site inventory. Checking readiness only.' >&2
+  fi
   if [[ -z "$target_slot" ]]; then
     [[ "$old_slot" == green ]] && target_slot=blue || target_slot=green
   fi
@@ -125,6 +236,7 @@ switch_release() {
   candidate_started=true
   sudo systemctl start "$(unit_name "$target_slot")"
   wait_ready "$port" "$commit"
+  check_site "$port" "$commit"
 
   if sudo test -f "$upstream"; then sudo cp "$upstream" "$stage/previous-upstream";
   else printf 'upstream dndshare_backend { server 127.0.0.1:8080; }\n' > "$stage/previous-upstream"; fi
@@ -177,6 +289,7 @@ install_release() {
   printf '%s  release.tar.gz\n' "$archive_hash" | sha256sum -c -
   tar -xzf release.tar.gz
   [[ "$(od -An -N4 -tx1 dndshare.new | tr -d ' \n')" == 7f454c46 ]]
+  [[ -f web-client && -f frontend.sha256 ]] || { echo 'Missing release site inventory or mode.' >&2; return 1; }
   chmod +x dndshare.new dndshare-run.sh fetch-secrets.sh
   if [[ "$(active_slot)" != legacy ]]; then
     python3 ./retention.py --root "$root" --assets "$release_root/dndshare-frontend-assets/static" --capture-port "$(slot_port "$(active_slot)")" ||
@@ -207,13 +320,14 @@ install_release() {
   if [[ ! -d "$directory" ]]; then
     mkdir "$stage/runtime"
     cp dndshare.new "$stage/runtime/dndshare"
-    cp dndshare-run.sh fetch-secrets.sh fetch-secrets.py nginx-dndshare.conf nginx-dndshare-http.conf frontend.sha256 release-info.json "$stage/runtime/"
+    cp dndshare-run.sh fetch-secrets.sh fetch-secrets.py nginx-dndshare.conf nginx-dndshare-http.conf frontend.sha256 release-info.json web-client "$stage/runtime/"
     printf '%s\n' "$commit" > "$stage/runtime/commit"
-    (cd "$stage/runtime"; sha256sum dndshare dndshare-run.sh fetch-secrets.sh fetch-secrets.py frontend.sha256 release-info.json > binary.sha256)
+    (cd "$stage/runtime"; sha256sum dndshare dndshare-run.sh fetch-secrets.sh fetch-secrets.py frontend.sha256 release-info.json web-client > binary.sha256)
     mv -- "$stage/runtime" "$directory"
   fi
   [[ ! -L "$directory" && "$(cd "$directory" && pwd -P)" == "$directory" ]]
   cmp -s dndshare.new "$directory/dndshare"
+  cmp -s web-client "$directory/web-client"
   (cd "$directory"; sha256sum -c binary.sha256)
   sudo install -d -m 755 "$system_root/systemd/system" "$system_root/nginx/conf.d" "$system_root/letsencrypt/renewal-hooks/deploy" "$system_root/systemd/journald.conf.d"
   sudo install -m 644 dndshare.service "$system_root/systemd/system/dndshare@.service"

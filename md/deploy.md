@@ -230,7 +230,7 @@ Compose останавливает подготовку любого режим�
 Два слота blue/green используют 127.0.0.1:8080/8081 и systemd units
 dndshare@blue/dndshare@green. Постоянно работает один экземпляр, во время выпуска —
 два. Nginx обращается к dndshare_backend из /etc/nginx/conf.d/dndshare-upstream.conf.
-Переключение выполняется заменой include, nginx -t и reload без остановки nginx.
+Переключение меняет include и выполняет nginx -t и reload после [сверки кандидата с архивом](testing-compose.md#сверка-сайта-перед-переключением-слота).
 
 Файлы active/previous и blue.env/green.env находятся в ~/dndshare-deployment;
 slots/ содержит ссылки на полные каталоги releases/. Кандидат запускается с

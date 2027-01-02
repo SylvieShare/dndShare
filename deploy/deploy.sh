@@ -95,6 +95,7 @@ prepare() {
     frontend_dist="$frontend/target/dist"
   fi
   frontend_checksums > "$output/frontend.sha256"
+  printf '%s\n' "$client" > "$output/web-client"
 
   assets="$ROOT_DIR/internal/assets/dist"
   if [[ -e "$assets" || -L "$assets" ]]; then
@@ -135,7 +136,7 @@ prepare() {
   # Keep old hashed assets available to open tabs. The transfer also includes
   # the service configuration, but it uses just one compressed archive.
   COPYFILE_DISABLE=1 tar -czf "$output/release.tar.gz" \
-    -C "$output" dndshare.new release-info.json \
+    -C "$output" dndshare.new release-info.json web-client \
     -C "$site_manifest" frontend.sha256 \
     -C "$assets" static \
     -C "$ROOT_DIR/deploy" dndshare.service dndshare-run.sh fetch-secrets.sh fetch-secrets.py \
