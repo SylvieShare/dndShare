@@ -424,8 +424,11 @@ APK для тестового телефона находится в `androidApp
 ~~~sh
 xcodebuild -project ios/DndShare.xcodeproj -scheme DndShare-SimulatorSmoke \
   -destination 'platform=iOS Simulator,id=SIMULATOR_UUID' \
+  -only-testing:DndShareUITests/NavigationSmokeTests/testGuestOpensRulesAndSectionByURL \
   -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO test
 ~~~
+
+Для полного прогона соберите схему с `build-for-testing` и отдельным `-derivedDataPath`, установите готовый `DndShare.app` в свежий симулятор и выполните `python3 ios/DndShareUITests/seed-guest-draft.py SIMULATOR_UUID`. Затем запустите `test-without-building` с тем же каталогом и симулятором без фильтра `-only-testing`. Второй тест меняет имя, перезапускает приложение и проверяет восстановление черновика и расчёт предпросмотра. Справочник загружается в гостевом режиме.
 
 ## История листа
 
