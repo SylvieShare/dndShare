@@ -25,11 +25,12 @@ export async function waitForOrigin(page,offset=0){
   throw Error('Character origin editor did not appear')
 }
 
-export async function offlineOriginEdit(page,{actor,hero,owner,version,value,shot}){
+export async function offlineOriginEdit(page,{actor,hero,owner,version,value,shot,
+  cutNetwork=offline=>page.context().setOffline(offline)}){
   const context=page.context()
   const tap=async(x,y)=>{await page.mouse.click(x,y,{delay:60});await page.waitForTimeout(620)}
   let sync
-  await context.setOffline(true)
+  await cutNetwork(true)
   try {
     await tap(96,275)
     await tap(96,810)
@@ -50,7 +51,7 @@ export async function offlineOriginEdit(page,{actor,hero,owner,version,value,sho
     assert.ok(edited.equals(await field(328)),'Offline reload changed the displayed character field')
     sync=page.waitForResponse(r=>r.request().method()==='PATCH'&&r.url()===actor+'/data'&&r.ok(),{timeout:18000})
   }finally{
-    await context.setOffline(false)
+    await cutNetwork(false)
   }
   await page.reload()
   const sent=(await sync).request().postDataJSON()

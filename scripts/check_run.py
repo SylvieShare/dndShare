@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tempfile
 import time
 
 from dev.common import write_json
@@ -96,8 +97,10 @@ def main(argv=None):
         cmd = cmd[1:]
     if not cmd:
         parser.error("specify a command")
-    directory = ROOT / "build/check-runs" / datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-    directory.mkdir(parents=True)
+    history = ROOT / "build/check-runs"
+    history.mkdir(parents=True, exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d-%H%M%S-%f")
+    directory = Path(tempfile.mkdtemp(prefix=timestamp + "-", dir=history))
     env = project_environment(ROOT)
     if os.name == "nt" and cmd[0] == "node":
         cmd[0] = str(Path(env["PATH"].split(os.pathsep)[0]) / "node.exe")

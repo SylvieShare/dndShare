@@ -1,5 +1,6 @@
 """Focused tests for compact reports. No SDK, browser or chat log needed."""
 from contextlib import redirect_stdout
+from datetime import datetime
 from io import StringIO
 import json
 import os
@@ -10,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from check_run import Checks
+from check_run import Checks, main as check
 import ui_cycle
 from usage_summary import instant, summarize
 
@@ -49,6 +50,23 @@ class ChecksTest(unittest.TestCase):
         with redirect_stdout(StringIO()) as output:
             self.checks.run("suite", sys.executable, "-c", "print('Ran 10 tests in 0.3s')")
         self.assertIn("Ran 10 tests", output.getvalue())
+
+    def test_runs_started_at_the_same_instant_keep_separate_reports(self):
+        started = datetime(2026, 12, 31, 12)
+        with (
+            patch("check_run.ROOT", self.directory),
+            patch("check_run.datetime") as clock,
+            patch("check_run.project_environment", return_value=os.environ.copy()),
+            redirect_stdout(StringIO()),
+        ):
+            clock.now.return_value = started
+            for value in ("first", "second"):
+                self.assertEqual(check(["--", sys.executable, "-c", f"print({value!r})"]), 0)
+        reports = list((self.directory / "build/check-runs").iterdir())
+        self.assertEqual(len(reports), 2)
+        self.assertEqual(
+            {(report / "01-check.log").read_text().strip() for report in reports}, {"first", "second"},
+        )
 
     def test_interruption_is_not_success(self):
         with patch("check_run.subprocess.run", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):

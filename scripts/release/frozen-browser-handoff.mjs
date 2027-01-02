@@ -18,8 +18,12 @@ assert.ok(output)
 mkdirSync(output,{recursive:true})
 
 const requests=[]
-let onCompose=false,browser
+let onCompose=false,disconnected=false,browser
 const server=http.createServer((req,res)=>{
+  if(disconnected){
+    req.socket.destroy()
+    return
+  }
   if(!req.url.startsWith('/')||req.url.startsWith('//')){
     res.writeHead(400).end()
     return
@@ -69,7 +73,10 @@ try{
     const countEdits=()=>requests.filter(line=>line==='PATCH /char/'+hero+'/data').length
     const expected=countEdits()+1
     const value='Северный следопыт'
-    const saved=await offlineOriginEdit(page,{actor,hero,owner,version:sheet.version,value,shot})
+    // Drop connections at the origin so browser routing and offline emulation
+    // cannot bypass the service worker when reloading the document.
+    const saved=await offlineOriginEdit(page,{actor,hero,owner,version:sheet.version,value,shot,
+      cutNetwork:offline=>{disconnected=offline}})
     onCompose=false
     await page.evaluate(async()=>{await (await navigator.serviceWorker.ready).update()})
     await waitForShell(page,'retired')
