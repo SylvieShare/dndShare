@@ -1,4 +1,3 @@
-import CoreGraphics
 import Foundation
 import XCTest
 
@@ -34,8 +33,8 @@ final class NavigationSmokeTests: XCTestCase {
         app.open(wizard)
         let field = draftName(original, in: app)
         XCTAssertTrue(field.waitForExistence(timeout: 45), "Expected the guest fixture in the identity field")
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)).tap()
-        field.typeText(" II")
+        field.tap()
+        app.typeText(" II")
         let edited = draftName(changed, in: app)
         XCTAssertTrue(edited.waitForExistence(timeout: 10))
         let close = app.buttons["Закрыть"].firstMatch
