@@ -102,6 +102,30 @@ node scripts/release/measure-map-open.mjs <предыдущий-run> <новый
 
 Для испытания мастера в каталоге compose запустите `node scripts/smoke.mjs --dev --signed-in --challenge --modern-exhaustion`. При девятом уровне истощения участник D&D 2024 получает −12 к спасброску. [Проверка ядра](../internal/sheetrules/checks_test.go) сверяет скорость и штраф d20 на границах, а длительный отдых уменьшает сохранённый уровень независимо от предела штрафа.
 
+## Вход и сохранение листа в симуляторе iOS
+
+[Запуск](../scripts/test-ios-sheet.py) рассчитан на Mac с Xcode, Go, Python,
+OpenSSL и утилитами PostgreSQL в PATH. Он создаёт отдельную базу, два профиля,
+приватный лист и временный симулятор. Сервер Go слушает loopback по HTTPS.
+Сертификат действует только внутри этого симулятора, который удаляется по
+окончании прогона. Обычная сборка приложения использует публичный адрес API.
+
+~~~sh
+cd compose
+xcodebuild -project ios/DndShare.xcodeproj -scheme DndShare-SimulatorSmoke \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/dnd-ios-sheet \
+  CODE_SIGNING_ALLOWED=NO 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) DND_IOS_FIXTURE' \
+  build-for-testing
+cd ..
+python3 scripts/test-ios-sheet.py --derived-data /tmp/dnd-ios-sheet --output build/ios-sheet-proof
+~~~
+
+[XCTest](../compose/ios/DndShareUITests/AuthenticatedSheetSmokeTests.swift)
+входит владельцем через интерфейс, правит происхождение и завершает процесс.
+Профиль мастера читает эту правку и сохраняет своё значение через API. При
+повторном открытии листа приложение показывает последнее значение сервера.
+Проверка БД требует по одной записи от владельца и мастера.
+
 ## Проверка с ролями мастера и игрока
 
 На new.dndshare.ru откройте одну тестовую сессию в двух отдельных профилях
