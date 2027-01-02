@@ -12,7 +12,7 @@ const pendingMap=Promise.withResolvers(),renewedMap=Promise.withResolvers()
 let hold=false
 let mapVisible=true,holdMap=false
 const publicMap={id:'table-map',document:{version:2,kind:'tiles',width:12,height:8,grid:{visible:true},tiles:[],objects:[]},
-  state:{tokens:[{id:'runner',kind:'marker',name:'Дозорный',x:6,y:4,color:'#48dd87',size:2}]}}
+  state:{fog:false,tokens:[{id:'runner',kind:'marker',name:'Дозорный',x:6,y:4,color:'#48dd87',size:2}]}}
 const steps=[]
 const fixture={requests:api.requests,async handle(req,res){
   if(req.url.startsWith('/api/test-display/')){
