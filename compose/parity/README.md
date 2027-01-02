@@ -147,7 +147,10 @@ GitHub вернул ошибку до первого шага, журнал за
 Версия Preview теперь задаётся в [одном файле](../preview-version.xcconfig)
 для Gradle и Xcode. Android сохраняет 0.2.374 и номер 376. Проверка iOS-архива
 сверяет оба значения из `Info.plist`. Тесты отклоняют архив с устаревшей
-версией или номером сборки. Проверка публичного Apple Associated Domains
+версией или номером сборки. На `7b3888286` обе Kotlin-цели повторно
+собраны в чистой копии без Vue и Capacitor с пустым каталогом Android SDK:
+`C:/Projects/dndshare/build/ios-preview-crosscompile-7b3888286/source`.
+Проверка публичного Apple Associated Domains
 подтвердила 404 с `no-store` на основном домене, www, new и legacy.
 Для активации ссылок нужен идентификатор из подписи готового приложения.
 
