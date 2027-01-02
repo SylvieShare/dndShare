@@ -1,9 +1,15 @@
 import java.io.File
+import java.util.Properties
 import java.util.zip.ZipFile
 
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val previewVersion = Properties().apply {
+    val config = providers.fileContents(rootProject.layout.projectDirectory.file("preview-version.xcconfig")).asText.get()
+    load(config.reader())
 }
 
 android {
@@ -21,8 +27,8 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         minSdk = 26
         targetSdk = 37
-        versionCode = 376
-        versionName = "0.2.374"
+        versionCode = previewVersion.getValue("CURRENT_PROJECT_VERSION").toString().toInt()
+        versionName = previewVersion.getValue("MARKETING_VERSION").toString()
     }
     buildTypes {
         // Preserve the existing Preview signing identity for updates on test devices.

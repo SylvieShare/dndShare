@@ -432,6 +432,10 @@ xcodebuild -project ios/DndShare.xcodeproj -scheme DndShare-SimulatorSmoke \
 
 ### Архив для iPhone и iPad
 
+Версия Preview и номер сборки для Android и iOS берутся из
+[`preview-version.xcconfig`](preview-version.xcconfig). Увеличивайте обе
+величины в этом файле для следующего выпуска Preview.
+
 Схема `DndShare-Device` архивирует Release для iPhoneOS. В проверке сборки
 на Mac можно отключить подпись.
 
@@ -443,7 +447,7 @@ python3 ios/verify_archive.py build/DndShare.xcarchive --unsigned
 ~~~
 
 [Проверка](ios/verify_archive.py) сверяет платформу Mach-O, архитектуру arm64,
-идентификатор приложения и отсутствие адреса фикстуры симулятора. Для
+идентификатор приложения, версию, номер сборки и отсутствие адреса фикстуры симулятора. Для
 установки на зарегистрированные устройства настройте команду подписи в Xcode,
 выполните архивирование с подписью и экспортируйте сборку через Organizer.
 [Руководство Apple по установке на устройства](https://developer.apple.com/documentation/xcode/distributing-apps-to-your-development-devices)
@@ -696,7 +700,7 @@ ADMIN видит статистику, пользователей, журнал,
 
 После успешного `:androidApp:publishAdminShare` на Windows [локальная очистка Preview](../scripts/release/preview-retention.ps1) оставляет пять последних версий из каталогов `build/android<номер>` основной копии dndShare. Проверяются точное имя APK, идентификатор пакета, версия, номер сборки и совпадение сертификата с опубликованным APK. Более новые версии, другие приложения, произвольные файлы и ссылки пропускаются. Для проверки нужны ANDROID_HOME и Build Tools 37.0.0. При отсутствии инструментов сборки сохраняются. Режим проверки публикации не запускает очистку. Старые ссылки CodexLink на удалённые APK перестают работать. В каталоге AdminShare эта операция ничего не меняет.
 
-Для выпуска из папки `compose` выполните `.\gradlew.bat :androidApp:publishAdminShare`. Перед выпуском новой сборки увеличьте `versionName` и `versionCode`. Задача собирает Preview, запускает lint и тесты общего клиента, затем передаёт проверенный APK в закрытый канал `dndshare-preview`. На машине выпуска нужен издатель из AdminShare. Путь можно указать через `ADMINSHARE_PUBLISHER`. Для локальной проверки без загрузки добавьте `-PadminShareCheckOnly=true`. Обычная `assemblePreview` остаётся локальной.
+Для выпуска из папки `compose` выполните `.\gradlew.bat :androidApp:publishAdminShare`. Версия и номер сборки задаются в [общем файле Preview](preview-version.xcconfig). Задача собирает Preview, запускает lint и тесты общего клиента, затем передаёт проверенный APK в закрытый канал `dndshare-preview`. На машине выпуска нужен издатель из AdminShare. Путь можно указать через `ADMINSHARE_PUBLISHER`. Для локальной проверки без загрузки добавьте `-PadminShareCheckOnly=true`. Обычная `assemblePreview` остаётся локальной.
 
 Команда `node scripts/architecture.mjs --report` после проверки зависимостей выводит размер модулей, крупнейшие файлы и имена функций, встретившиеся в исполняемых исходниках один раз. Это подсказки для ручной проверки, совпадение имён и вызовы из других языков не анализируются.
 

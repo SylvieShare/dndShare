@@ -18,6 +18,23 @@ def require(condition, message):
         raise ValueError(message)
 
 
+def setting(config, name):
+    match = re.search(rf"^{re.escape(name)}[ \t]*=[ \t]*(\S+)[ \t]*$", config, re.MULTILINE)
+    if not match:
+        raise ValueError(f"Missing build setting {name}")
+    return match.group(1)
+
+
+def verify_version(info, config):
+    for key, setting_name in [
+        ("CFBundleShortVersionString", "MARKETING_VERSION"),
+        ("CFBundleVersion", "CURRENT_PROJECT_VERSION"),
+    ]:
+        expected = setting(config, setting_name)
+        actual = info.get(key)
+        require(actual == expected, f"Unexpected {key}: {actual!r}, expected {expected!r}")
+
+
 def verify_platform(architectures, build):
     require(architectures.split() == ["arm64"], "Expected an arm64 device executable")
     platforms = set(re.findall(r"^\s*platform\s+(\S+)$", build, re.MULTILINE))
@@ -37,9 +54,10 @@ def verify(path, unsigned=False):
     app = path / "Products" / "Applications" / "DndShare.app" if path.suffix == ".xcarchive" else path
     require(app.suffix == ".app" and app.is_dir(), "Provide a DndShare.xcarchive or a DndShare.app")
     config = (IOS / "DndShare.xcconfig").read_text(encoding="utf-8")
-    bundle = re.search(r"^PRODUCT_BUNDLE_IDENTIFIER\s*=\s*(\S+)$", config, re.MULTILINE).group(1)
+    bundle = setting(config, "PRODUCT_BUNDLE_IDENTIFIER")
     with (app / "Info.plist").open("rb") as source:
         info = plistlib.load(source)
+    verify_version(info, (IOS.parent / "preview-version.xcconfig").read_text(encoding="utf-8"))
     require(info.get("CFBundleIdentifier") == bundle, "Unexpected iOS bundle identifier")
     require(info.get("CFBundleSupportedPlatforms") == ["iPhoneOS"], "Expected an iPhoneOS application")
     executable = info.get("CFBundleExecutable", "")
