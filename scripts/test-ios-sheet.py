@@ -82,7 +82,9 @@ def main():
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         parser.error("The simulator test requires Xcode on Apple Silicon")
     derived = args.derived_data.resolve(strict=True)
-    product = derived / "Build/Products/Debug-iphonesimulator/DndShare.app/DndShare"
+    app = derived / "Build/Products/Debug-iphonesimulator/DndShare.app"
+    debug_library = app / "DndShare.debug.dylib"
+    product = debug_library if debug_library.is_file() else app / "DndShare"
     if b"https://127.0.0.1:18645" not in product.read_bytes():
         parser.error("Build DndShare for testing with the DND_IOS_FIXTURE Swift condition first")
     output = args.output.resolve()
