@@ -19,9 +19,12 @@ session cookies with a 30-day `Max-Age`, so authentication survives a browser
 restart. The server rejects sessions older than the same 30-day lifetime and
 cleans expired rows at startup. Password changes revoke previous sessions.
 Logout uses `POST` to revoke the current server session and expire both cookies.
-After confirmation, the iOS client also deletes the corresponding cookies from
-the app's system cookie store. Login is limited per client/login pair; registration
-is limited per client IP.
+After confirmation, [the iOS client](../../compose/ios/DndShare/SessionCookies.swift)
+deletes the session cookies available in the system store and records that the app
+has signed out. The record prevents sending saved cookies after restart. A fresh
+login uses an empty cookie store and transfers the new session after the server
+confirms it. Login is limited per client/login pair. Registration is limited per
+client IP.
 
 The public character wizard dispatches `dndshare:request-auth` from its create
 actions; `AppAuthDialogs` opens the regular login modal and explains that login

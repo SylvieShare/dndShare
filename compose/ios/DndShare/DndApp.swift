@@ -17,7 +17,7 @@ private final class AppHost: NSObject, IosHost, PHPickerViewControllerDelegate, 
         let auth: Bool
     }
 
-    private let sessionCookies = SessionCookies()
+    private let sessionCookies = SessionCookies.shared
     weak var root: UIViewController?
     private var photoReply: IosReply?
     private var photoLimit = 0

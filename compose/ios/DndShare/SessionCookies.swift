@@ -1,11 +1,15 @@
 import Foundation
 
 final class SessionCookies: @unchecked Sendable {
+    static let shared = SessionCookies()
+
     private static let names = Set(["sylvieshare-session-id", "sylvieshare-session-uuid"])
     private let marker = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
         .first?.appendingPathComponent("session-signed-out")
     private let lock = NSLock()
     private lazy var signedOut = marker.map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+
+    private init() {}
 
     func request(to url: URL, timeout: TimeInterval, usesTemporaryCookies: Bool = false) -> URLRequest {
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: timeout)
@@ -34,7 +38,6 @@ final class SessionCookies: @unchecked Sendable {
 
     func acceptSession(from session: URLSession, at url: URL) throws {
         try lock.withLock {
-            guard signedOut else { return }
             let fresh = session.configuration.httpCookieStorage?.cookies(for: url)?
                 .filter { Self.names.contains($0.name) } ?? []
             guard Set(fresh.map(\.name)) == Self.names else { throw URLError(.badServerResponse) }
