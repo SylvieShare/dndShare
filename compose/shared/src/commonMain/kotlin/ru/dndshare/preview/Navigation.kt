@@ -113,8 +113,8 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         start = startPage(id != null)
         stack.clear()
         stack.add(start)
-        publicMap?.let(stack::add)
-        replaceAddress(current)
+        if (publicMap == null) replaceAddress(start)
+        else stack.add(publicMap)
         if (resume != null) {
             interrupted = previous to resume
             login()

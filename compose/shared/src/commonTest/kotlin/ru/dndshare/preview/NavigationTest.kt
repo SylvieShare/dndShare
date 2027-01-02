@@ -270,11 +270,14 @@ class NavigationTest {
         nav.resolveOwner(7)
         nav.go("/char/hero")
         nav.go("/map-screen/DEMO")
+        val replaced = mutableListOf<String>()
+        nav.replaceAddress = { replaced += it }
         nav.resolveOwner(null,expired=true)
         assertEquals(listOf("/handbook","/map-screen/DEMO"),nav.history())
         assertFalse(nav.auth || nav.renewingSession)
         nav.resolveOwner(9)
         assertEquals(listOf("/chars","/map-screen/DEMO"),nav.history())
+        assertTrue(replaced.isEmpty())
         nav.back()
         assertEquals("/chars",nav.current)
     }

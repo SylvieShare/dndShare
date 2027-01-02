@@ -30,13 +30,13 @@ let host,browser
 const server = site ? http.createServer((req,res)=>{
   if(req.url.startsWith('/api/'))return handler.handle(req,res)
   host.serve(req,res,'standalone','dndshare.ru')
-}) : fixtureServer(handler)
+}) : fixtureServer(handler,{spaEntries:['/map-screen/DEMO','/handbook']})
 try {
   if(site)host=await browserHost(fileURLToPath(new URL('../..',import.meta.url)),site,120,{standalone:true})
   server.listen(0,'127.0.0.1')
   await once(server,'listening')
   const origin='http://127.0.0.1:'+server.address().port
-  const route=path=>origin+(site?'':'/#')+path
+  const route=path=>origin+path
   const launch=await databaseBrowser(origin,'map-display-account')
   browser=launch.browser
   const context=await launch.newContext()
