@@ -145,7 +145,7 @@ def stock_db(env, snapshot):
             env=dict(pg_env, DNDSHARE_STOCK_MATRIX=str(matrix)))
 
 
-COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|MixedParty|Defenses|RosterVitals|DndConditions|Display|DisplayMaterials|DisplayControls|DisplayLinks|MapScreen|Atlas|NpcImpact|Reserves|Chat|Round|Exchange|Stock|InventoryInstance|WeaponInventory|ManualAction|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedAmmo|RedRole|RedChecks|RedRecords".split("|")
+COMPOSE_CASES = "Release|Creation|Shared|ProfileSwap|Handoff|PriorCommand|MasterGuide|Party|MixedParty|RoleAcceptance|Defenses|RosterVitals|DndConditions|Display|DisplayMaterials|DisplayControls|DisplayLinks|MapScreen|Atlas|NpcImpact|Reserves|Chat|Round|Exchange|Stock|InventoryInstance|WeaponInventory|ManualAction|Formula|Cast|Resources|RestDice|ResourceRace|Admin|Catalogue|Snapshots|Progression|ClassPath|Replacement|RedWeapon|RedImpact|RedAmmo|RedRole|RedChecks|RedRecords".split("|")
 
 
 def check_go_events(lines, expected):

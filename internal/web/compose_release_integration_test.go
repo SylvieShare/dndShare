@@ -208,6 +208,20 @@ func TestComposeMixedPartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeRoleAcceptancePostgres(t *testing.T) {
+	t.Setenv("DND_ACCEPTANCE_PLAYER_LOGIN", "release-owner")
+	t.Setenv("DND_ACCEPTANCE_PLAYER_PASSWORD", "local-owner-pass")
+	t.Setenv("DND_ACCEPTANCE_MASTER_LOGIN", "release-guest")
+	t.Setenv("DND_ACCEPTANCE_MASTER_PASSWORD", "local-guest-pass")
+	f := runComposeFixture(t, "role-acceptance.mjs", dndReleaseSheet)
+	var kept int
+	err := f.pool.QueryRow(t.Context(), `SELECT count(*) FROM dndshare."char"
+ WHERE uuid<>$1 AND NOT deleted`, documentTestCharacter).Scan(&kept)
+	if err != nil || kept != 0 {
+		t.Fatalf("every test character must be removed after acceptance: count=%d, err=%v", kept, err)
+	}
+}
+
 func TestComposePartyPostgres(t *testing.T) {
 	for _, sheet := range composeReleaseSystems() {
 		t.Run(sheet.name, func(t *testing.T) {
