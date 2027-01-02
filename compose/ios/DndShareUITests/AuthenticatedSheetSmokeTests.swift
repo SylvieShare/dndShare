@@ -30,11 +30,11 @@ final class AuthenticatedSheetSmokeTests: XCTestCase {
         }
         let fixture = try JSONDecoder().decode(Fixture.self, from: data)
         let sheetPath = "/api/char/" + fixture.sheet
-        let sheetURL = try link("char/" + fixture.sheet + "?tab=personality")
+        let sheetURL = try XCTUnwrap(URL(string: "dndshare-preview://open/char/\(fixture.sheet)?tab=personality"))
 
         let app = XCUIApplication()
         app.launch()
-        app.open(try link("chars"))
+        app.open(try XCTUnwrap(URL(string: "dndshare-preview://open/chars")))
         expectText("Вход в аккаунт", in: app)
         let login = app.textViews["Логин"].firstMatch
         XCTAssertTrue(login.waitForExistence(timeout: 20))
