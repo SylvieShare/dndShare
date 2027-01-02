@@ -136,11 +136,19 @@ try {
   await publish(first.id,false)
   await blackout
   await frame('blackout',p=>p.lit===0)
+  const reopened=response(data=>data.map?.id===first.id)
+  await publish(first.id)
+  await reopened
+  await frame('before-revocation',p=>p.green.n>350 && !p.blue.n)
+  const retired=screen.waitForResponse(r=>r.url()===snapshot && r.status()===404,{timeout:14000})
+  assert.equal((await gm.request.delete(sessions+'/'+session.id)).status(),204)
+  await retired
+  await frame('revoked',p=>!p.green.n && !p.blue.n)
   assert.ok(calls.includes('GET /api/public/sessions/'+displayCode+'/map-events'))
   assert.ok(calls.every(call=>call.startsWith('GET /api/public/sessions/'+displayCode+'/') ||
     ['GET /api/user/checkAuth','GET /api/sources'].includes(call)),JSON.stringify(calls))
   assert.deepEqual(errors,[])
-  console.log('Verified master and player permissions, calibrated projection, token movement, map switching, resume and blackout')
+  console.log('Verified master and player permissions, calibrated projection, token movement, map switching, resume, blackout and revoked code')
 } finally {
   await browser.close()
 }

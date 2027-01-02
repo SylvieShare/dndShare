@@ -28,6 +28,9 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
+import ru.dndshare.data.ArtworkCache
+import ru.dndshare.data.MapQuality
+import ru.dndshare.preview.LocalSpace
 import ru.sylvieshare.ui.*
 
 @Composable
@@ -36,7 +39,8 @@ internal fun MapPlan(
     area: String? = null, cameras: CameraControls? = null, broadcast: SceneView? = null,
     fog: FogGrid? = null, public: Boolean = false, ground:List<GroundRun> = emptyList(),
     editingTool:DecalTool?=null,editor:EditorActions?=null,table:TableCamera?=null,center:TableCenter?=null,initial3D:Boolean=false,
-    modelRefresh:Int=0,place: ((Int, Int) -> Unit)? = null,
+    modelRefresh:Int=0,artwork:ArtworkCache=LocalSpace.current.artwork,quality:MapQuality=LocalSpace.current.mapQuality,
+    place: ((Int, Int) -> Unit)? = null,
 ) {
     if (document.text("kind") != "tiles") {
         ShareHint("Здесь доступен просмотр клеточных карт. Для карты на изображении откройте сайт.")
@@ -62,7 +66,7 @@ internal fun MapPlan(
     val decals=remember(document,threeD) {
         if (threeD) document.rows("decals").take(512).mapNotNull(Decal::read) else emptyList()
     }
-    val assets=decalAssets(decals.map { it.imageUrl }.distinct(),public)
+    val assets=decalAssets(decals.map { it.imageUrl }.distinct(),artwork)
     val keyboard=remember { FocusRequester() }
     val version=tool.cancelDrag
     LaunchedEffect(tool.placing,version) {
@@ -99,11 +103,10 @@ internal fun MapPlan(
     }
     var focus by remember { mutableStateOf<GridCell?>(null) }
     val geometry=remember(document) { JsonObject(document-"cameras"-"decals") }
-    val quality=ru.dndshare.preview.LocalSpace.current.mapQuality
     val forced by quality.forced.collectAsState()
     LaunchedEffect(quality) { quality.restore() }
     var detailed by remember(quality,threeD) { mutableStateOf<Boolean?>(null) }
-    val meshes = sceneModels(geometry, models, threeD,detailed,modelRefresh)
+    val meshes = sceneModels(geometry, models, threeD,detailed,modelRefresh,artwork)
     val scene = remember(geometry, models, meshes, threeD, area) {
         makeScene(geometry, models, meshes, threeD, area)
     }

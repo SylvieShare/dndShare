@@ -216,13 +216,18 @@ fun DndApp(client: Client, media: Media, navigation: Navigation, engine: ru.dnds
                     ShareMenuHost(Modifier.fillMaxSize()) {
                         ReportSurface(platform) {
                             ShareCanvas {
-                                AccountViewport(state) {
+                                if (path.startsWith("/map-screen/")) key(client,path) {
+                                    // A read-only screen belongs to its link, outside the account-keyed viewport.
+                                    Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+                                        CompositionLocalProvider(LocalOffline provides false) {
+                                            TableScreen(path.substringAfterLast('/'),client.publicScreens,client.mapQuality,networkRestored)
+                                        }
+                                    }
+                                } else AccountViewport(state) {
                                     CompositionLocalProvider(LocalWindow provides DndSizes.window(maxWidth)) {
                                         val pageMotion = Modifier.sharePageTransition(path.pageKey, history.size)
                                         if (path.startsWith("/screen/")) {
                                             key(space, path) { PlayerDisplay(path.substringAfterLast('/')) { code,revision -> BroadcastPlayer(code,revision) } }
-                                        } else if (path.startsWith("/map-screen/")) {
-                                            key(space, path) { MapPage(path.substringAfterLast('/'), public = true) }
                                         } else PageFrame(state,path,creation,platform=="web") {
                                             key(path.pageKey) {
                                                 pages.SaveableStateProvider(path.pageKey) {

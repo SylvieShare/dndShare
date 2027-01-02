@@ -135,7 +135,7 @@ class CollectionActionsTest {
         assertEquals(1,model.lightCount)
         assertTrue(model.hasDecor)
         assertEquals(model,service.cachedModels()?.single())
-        assertNotEquals(uuid,service.publicModels("DEMO").single().id)
+        assertNotEquals(uuid,PublicScreens(api).mapModels("DEMO").single().id)
         assertEquals(uuid,service.cachedModels()?.single()?.id)
         val draft = MapDraft(buildJsonObject {
             put("id","room");put("revision",1);put("owned",true);put("document",newMapDocument(10,8))

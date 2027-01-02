@@ -239,7 +239,7 @@ class ArtworkCacheTest {
     @Test fun publicModelCannotBorrowPrivateOrAnotherScreenUrl() = runTest {
         val api = Transport { _,_,_ -> Response(200,"""[{"uuid":"$id","name":"Дом","tileType":"floor",
           "width":1,"height":1,"lodUrl":"$path","renderUrl":"/api/public/sessions/OTHER/map-models/$id/render?sha=0"}]""") }
-        val model = Maps(api,Memory()).publicModels("DEMO").single()
+        val model = PublicScreens(api).mapModels("DEMO").single()
         assertNull(model.lodUrl)
         assertNull(model.renderUrl)
     }

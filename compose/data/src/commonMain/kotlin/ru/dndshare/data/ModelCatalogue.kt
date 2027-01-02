@@ -3,6 +3,29 @@ package ru.dndshare.data
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.maps.TileModel
+
+internal val modelUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+
+internal fun decodeMapModels(endpoint:String,entries:JsonArray):List<TileModel> {
+    val seen = mutableSetOf<String>()
+    return entries.map { element ->
+        val raw = element.jsonObject
+        val uuid = raw.text("uuid")
+        if (!modelUuid.matches(uuid) || !seen.add(uuid)) throw Problem(502,"Неизвестный формат каталога моделей.")
+        val normalized=JsonObject(raw+mapOf(
+            "id" to JsonPrimitive(uuid),
+            "definitionId" to JsonPrimitive(raw.text("definitionId").ifBlank { raw.text("id") }),
+            "lightCount" to JsonPrimitive(raw["behaviour"].objectValue()["defaultLights"].arrayValue().size)
+        ))
+        val model = WireJson.decodeFromJsonElement<TileModel>(normalized)
+        // A public display can only request geometry under its own session code.
+        val allowed = "/api$endpoint/$uuid/"
+        model.copy(lodUrl = model.lodUrl?.takeIf { it.startsWith(allowed) },
+            renderUrl = model.renderUrl?.takeIf { it.startsWith(allowed) },
+            previewUrl = model.previewUrl?.takeIf { it.startsWith(allowed) })
+    }
+}
 
 private val identity=setOf("uuid","id","collection","collectionName","sourceCode","sourceName","hidden")
 private val editable=setOf("code","variantCode","name","nameEn","groupName","groupNameEn","category","textureDetail",

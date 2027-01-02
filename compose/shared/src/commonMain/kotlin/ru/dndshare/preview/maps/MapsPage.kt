@@ -16,14 +16,10 @@ import ru.dndshare.data.*
 import ru.sylvieshare.ui.*
 
 @Composable
-internal fun MapPage(id: String, public: Boolean = false) {
+internal fun MapPage(id: String) {
     val repo = LocalSpace.current.maps
     val nav = LocalNav.current
     val action = rememberAction()
-    if (public) {
-        TableScreen(id)
-        return
-    }
     val request = rememberRequest(repo,id) { repo.open(id) }
     val open=request.value?.draft?.remote
     val editing=open!=null && open["document"].objectValue().text("kind")=="tiles" &&

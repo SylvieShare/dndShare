@@ -11,7 +11,8 @@ class Client(
         storage.draftVault?.let { PriorArchive(source,storage,it) }
     }
     val account = Account(transport, storage, archive)
-    private val quality=MapQuality(storage,(prior as? PriorPreferenceStorage)?.preferences?.forceLod==true)
+    val publicScreens = PublicScreens(transport,events)
+    val mapQuality=MapQuality(storage,(prior as? PriorPreferenceStorage)?.preferences?.forceLod==true)
     fun bindUploads(picker:UploadPicker?,state:AccountState):UploadPicker? {
         if (picker==null || state.user==null || state.offline) return null
         val revision=state.revision
@@ -116,8 +117,8 @@ class Client(
             if (current.user?.id != user.id || current.offline || current.checking) throw CancellationException("Сменился аккаунт")
             account.verifyOwner(revision,user.id)
         }
-        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,quality,reader,storage.draftVault,
-            PublicScreens(transport,events))
+        return Workspace(bound, local, account, user, events.takeUnless { state.offline }, upload,prior,mapQuality,reader,
+            storage.draftVault,publicScreens)
     }
 }
 
@@ -159,7 +160,7 @@ class Workspace internal constructor(
     val sequences = SequenceCommands(network,local,user,encounters)
     val chronicle = ChronicleCommands(network,local,user,encounters,catalogue)
     val exchange = SessionExchange(network, local, characters)
-    val maps = Maps(network, local, screens=screens, onQueued=reconnect::queued)
+    val maps = Maps(network, local, onQueued=reconnect::queued)
     val modelEditor = ModelCatalogue(network,local,user)
     val campaignMaps = CampaignMaps(network, local)
     val journal = Journal(network)

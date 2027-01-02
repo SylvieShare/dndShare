@@ -34,10 +34,10 @@ class PublicScreensTest {
             val before=db.rows.toMap()
             space.sessions.publicDisplay("DEMO")
             space.sessions.display("DEMO")
-            space.maps.display("DEMO")
-            assertTrue(space.maps.publicModels("DEMO").isEmpty())
+            client.publicScreens.map("DEMO")
+            assertTrue(client.publicScreens.mapModels("DEMO").isEmpty())
             assertNull(space.music.broadcast("DEMO"))
-            assertFailsWith<IllegalArgumentException>{ space.maps.display("../secret") }
+            assertFailsWith<IllegalArgumentException>{ client.publicScreens.map("../secret") }
             assertFailsWith<IllegalArgumentException>{ space.sessions.publicDisplay("DEMO/materials") }
             assertEquals(0,assertFailsWith<Problem>{ space.sessions.list() }.status)
             assertEquals(0,assertFailsWith<Problem>{ space.sessions.status("table","active") }.status)
@@ -46,8 +46,8 @@ class PublicScreensTest {
             assertEquals(listOf("/api/user/checkAuth",root+"presentation",root+"encounter",root+"map",
                 root+"map-models",root+"presentation/music"),calls)
             assertEquals(before,db.rows)
-            for(channel in listOf(ScreenChannel.Players,ScreenChannel.PublicMap))
-                space.sessions.screenEvents("DEMO",channel).first()
+            space.sessions.screenEvents("DEMO",ScreenChannel.Players).first()
+            client.publicScreens.updates("DEMO",ScreenChannel.PublicMap).first()
             assertFailsWith<NoSuchElementException>{ space.sessions.screenEvents("table",ScreenChannel.World).first() }
             assertFailsWith<IllegalArgumentException>{ PublicScreens(api,stream).updates("table",ScreenChannel.Map) }
             assertEquals(listOf(root+"presentation/events",root+"map-events"),streams)

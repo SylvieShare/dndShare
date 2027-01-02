@@ -91,6 +91,8 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
             }
             return
         }
+        // The visible map is authorized by its public code. Its surrounding navigation still belongs to the owner.
+        val publicMap = current.takeIf { it.startsWith("/map-screen/") }
         // Never put a private return address in a guest URL or a saved navigation stack.
         val resume = current.takeIf { route ->
             expired && id == null && (route.startsWith("/char/") && linkArgument(route,"session") == null ||
@@ -111,7 +113,8 @@ class Navigation(initial: String = "/", private val publish: (String) -> Unit = 
         start = startPage(id != null)
         stack.clear()
         stack.add(start)
-        replaceAddress(start)
+        publicMap?.let(stack::add)
+        replaceAddress(current)
         if (resume != null) {
             interrupted = previous to resume
             login()

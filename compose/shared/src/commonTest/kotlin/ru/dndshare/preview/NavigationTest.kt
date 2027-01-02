@@ -265,6 +265,20 @@ class NavigationTest {
         assertEquals(listOf("/chars"), nav.history())
     }
 
+    @Test fun switchingAccountsKeepsOnlyTheOpenPublicMapFromThePreviousStack() {
+        val nav = Navigation()
+        nav.resolveOwner(7)
+        nav.go("/char/hero")
+        nav.go("/map-screen/DEMO")
+        nav.resolveOwner(null,expired=true)
+        assertEquals(listOf("/handbook","/map-screen/DEMO"),nav.history())
+        assertFalse(nav.auth || nav.renewingSession)
+        nav.resolveOwner(9)
+        assertEquals(listOf("/chars","/map-screen/DEMO"),nav.history())
+        nav.back()
+        assertEquals("/chars",nav.current)
+    }
+
     @Test fun startupResolvesAccountAndPreservesDeepLinks() {
         val nav = Navigation()
         val replaced = mutableListOf<String>()

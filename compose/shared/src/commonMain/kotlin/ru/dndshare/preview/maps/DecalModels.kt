@@ -72,10 +72,9 @@ internal suspend fun decalBytes(url:String,media:Media):ByteArray {
 
 /** Keep only active textures. Visibility filtering is applied before loading any public image. */
 @Composable
-internal fun decalAssets(images:List<String>,public:Boolean):DecalAssets {
+internal fun decalAssets(images:List<String>,artwork:ru.dndshare.data.ArtworkCache):DecalAssets {
     val media=LocalMedia.current
-    val space=LocalSpace.current
-    val state=remember(space,public) { DecalAssets() }
+    val state=remember(artwork) { DecalAssets() }
     LaunchedEffect(images,media,state) {
         loadDecalAssets(images,media,state)
     }

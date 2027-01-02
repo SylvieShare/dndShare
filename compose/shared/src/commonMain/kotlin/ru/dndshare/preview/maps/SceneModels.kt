@@ -5,6 +5,7 @@ import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
+import ru.dndshare.data.ArtworkCache
 import ru.dndshare.preview.*
 import ru.dndshare.resources.Res
 
@@ -55,9 +56,8 @@ private class SceneModelReads {
 
 @Composable
 internal fun sceneModels(document: JsonObject, catalogue: Map<String, TileModel>, threeD: Boolean, detailed:Boolean?,
-                         refresh:Int): Map<String, Mesh> {
+                         refresh:Int,cache:ArtworkCache): Map<String, Mesh> {
     val media = LocalMedia.current
-    val cache = LocalSpace.current.artwork
     val offline=LocalOffline.current
     val reads=remember(media,cache) { SceneModelReads() }
     val visible=remember(document,catalogue,threeD,detailed) {
@@ -78,7 +78,7 @@ internal fun sceneSources(document:JsonObject,catalogue:Map<String,TileModel>,de
         .forEach { put(it.first(),if (detailed) it.reversed() else it) }
 }
 
-internal suspend fun loadSceneModels(visible:Map<String,List<String>>,media:Media,cache:ru.dndshare.data.ArtworkCache,
+internal suspend fun loadSceneModels(visible:Map<String,List<String>>,media:Media,cache:ArtworkCache,
                                      resources:MutableMap<String,Mesh>,rejected:MutableSet<String> = mutableSetOf(),
                                      loaded:MutableMap<String,LoadedModel> = mutableMapOf()) {
     for ((key,model) in loaded.toMap()) if (model.source !in visible[key].orEmpty()) {

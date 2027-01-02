@@ -9,8 +9,6 @@ import ru.dndshare.client.character.*
 import ru.dndshare.client.maps.*
 import ru.dndshare.client.model.*
 
-internal val modelUuid = Regex("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
-
 data class PreviewScene(val document:JsonObject,val models:Map<String,TileModel>,val signature:String,val stored:String)
 
 @Serializable
@@ -36,7 +34,6 @@ data class SavedMap(
 }
 
 class Maps internal constructor(private val http: Transport, private val local: LocalStore,
-                                private val screens:PublicScreens=PublicScreens(http),
                                 private val onQueued:()->Unit = {}) {
     private val lock = Mutex()
     private val previewLock = Mutex()
@@ -71,7 +68,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
     // mapModelView.MarshalJSON exposes the definition as id and the persistent instance model as uuid.
     // Normalize once at the API boundary. Only uuid may enter the map document.
     private suspend fun catalogue(endpoint: String): List<TileModel> {
-        return decodeModels(endpoint,http.get<JsonArray>(endpoint))
+        return decodeMapModels(endpoint,http.get<JsonArray>(endpoint))
     }
 
     suspend fun preview(row:MapSummary):PreviewScene {
@@ -83,7 +80,7 @@ class Maps internal constructor(private val http: Transport, private val local: 
         val data=http.json(path(id)+"/preview-context")
         val signature=data.text("signature")
         if (!signature.matches(Regex("[a-f0-9]{64}"))) throw Problem(502,"Карта не содержит подписи превью.")
-        val modelList=decodeModels("/maps/models",data.getValue("models").jsonArray)
+        val modelList=decodeMapModels("/maps/models",data.getValue("models").jsonArray)
         return PreviewScene(data.getValue("document").jsonObject,modelList.associateBy { it.id },signature,data.text("previewUrl"))
     }
 
@@ -106,26 +103,6 @@ class Maps internal constructor(private val http: Transport, private val local: 
             photos.mapPreview(target.id,data.signature,bytes)
         }
 
-    private fun decodeModels(endpoint:String,entries:JsonArray):List<TileModel> {
-        val seen = mutableSetOf<String>()
-        return entries.map { element ->
-            val raw = element.jsonObject
-            val uuid = raw.text("uuid")
-            if (!modelUuid.matches(uuid) || !seen.add(uuid)) throw Problem(502,"Неизвестный формат каталога моделей.")
-            val normalized=JsonObject(raw+mapOf(
-                "id" to JsonPrimitive(uuid),
-                "definitionId" to JsonPrimitive(raw.text("definitionId").ifBlank { raw.text("id") }),
-                "lightCount" to JsonPrimitive(raw["behaviour"].objectValue()["defaultLights"].arrayValue().size)
-            ))
-            val model = WireJson.decodeFromJsonElement<TileModel>(normalized)
-            // A public display can only request geometry under its own session code.
-            val allowed = "/api$endpoint/$uuid/"
-            model.copy(lodUrl = model.lodUrl?.takeIf { it.startsWith(allowed) },
-                renderUrl = model.renderUrl?.takeIf { it.startsWith(allowed) },
-                previewUrl = model.previewUrl?.takeIf { it.startsWith(allowed) })
-        }
-    }
-
     suspend fun personalDecals():List<DecalImage> {
         val rows=try { http.get<JsonArray>("/maps/decals") }
         catch (failure:Problem) {
@@ -137,9 +114,6 @@ class Maps internal constructor(private val http: Transport, private val local: 
     }
 
     suspend fun cachedModels(): List<TileModel>? = local.record("maps:models:v2")
-    suspend fun publicModels(code: String): List<TileModel> =
-        screens.models(code).let { (path,entries) -> decodeModels(path,entries) }
-
     suspend fun models(): List<TileModel> {
         val models = catalogue("/maps/models")
         local.cacheResponse("maps:models:v2", models)
@@ -191,7 +165,6 @@ class Maps internal constructor(private val http: Transport, private val local: 
         if (rating == 0) http.call(target,"DELETE")
         else http.call(target,"PUT",buildJsonObject { put("rating",rating) })
     }
-    suspend fun display(code: String) = screens.map(code)
     suspend fun cached(id: String): SavedMap? = local.record(key(id))
     suspend fun pendingIds() = queue.ids().filterTo(mutableSetOf()) { cached(it)?.dirty == true }
 

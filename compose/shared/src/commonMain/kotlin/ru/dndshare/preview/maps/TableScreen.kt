@@ -21,10 +21,9 @@ import ru.sylvieshare.ui.*
 internal val LocalTableFullscreen=staticCompositionLocalOf<(suspend ()->Boolean)?> { null }
 
 @Composable
-internal fun TableScreen(code:String) {
-    val repo=LocalSpace.current.maps
-    val request=rememberRequest(repo,code,retainOnFailure=false) {
-        val result=repo.display(code)
+internal fun TableScreen(code:String,screens:PublicScreens,quality:MapQuality,networkRestored:Int) {
+    val request=rememberRequest(screens,code,retainOnFailure=false) {
+        val result=screens.map(code)
         val shown=result["display"].objectValue()
         val active=result["map"].objectValue()
         if (shown.flag("visible") && active.text("id").isNotBlank() &&
@@ -32,12 +31,20 @@ internal fun TableScreen(code:String) {
             JsonObject(active+("displayCamera" to shown["camera"].objectValue()))
         else JsonObject(emptyMap())
     }
-    ScreenUpdates(code,ScreenChannel.PublicMap,request,5000L)
+    val updates=remember(screens,code) { screens.updates(code,ScreenChannel.PublicMap) }
+    ScreenUpdates(code,ScreenChannel.PublicMap,request,5000L,publicUpdates=updates)
     val toggle=LocalTableFullscreen.current
     val action=rememberAction()
     var movement by remember { mutableIntStateOf(0) }
     var controls by remember { mutableStateOf(false) }
     var modelRefresh by remember(code) { mutableIntStateOf(0) }
+    val initialNetwork=remember(request) { networkRestored }
+    LaunchedEffect(request,networkRestored) {
+        if (networkRestored!=initialNetwork) {
+            request.retry()
+            modelRefresh++
+        }
+    }
     LaunchedEffect(movement) {
         if (movement!=0) { controls=true;delay(2500);controls=false }
     }
@@ -61,7 +68,7 @@ internal fun TableScreen(code:String) {
                 ShareSecondaryButton(request::retry) { Text("Подключиться снова") }
             }
             map==null -> ShareSpinner(Modifier.size(24.dp))
-            map.isNotEmpty() -> key(map.text("id")) { ProjectedTable(code,map,modelRefresh) }
+            map.isNotEmpty() -> key(map.text("id")) { ProjectedTable(code,map,modelRefresh,screens,quality) }
         }
         if (controls && !map.isNullOrEmpty() && request.failure==null) Column(Modifier.align(Alignment.BottomEnd).padding(20.dp)) {
             Feedback(action)
@@ -74,22 +81,20 @@ internal fun TableScreen(code:String) {
 }
 
 @Composable
-private fun ProjectedTable(code:String,map:JsonObject,modelRefresh:Int) {
+private fun ProjectedTable(code:String,map:JsonObject,modelRefresh:Int,screens:PublicScreens,quality:MapQuality) {
     val document=map["document"].objectValue()
     if (document.text("kind")=="image") {
         MapImage(map,code,true,Modifier.fillMaxSize())
         return
     }
-    val repo=LocalSpace.current.maps
     val state=map["state"].objectValue()
     val scope=remember(document,state) { tableModelScope(document,state) }
-    val catalogue=rememberRequest(repo,code,scope) { repo.publicModels(code) }
+    val catalogue=rememberRequest(screens,code,scope) { screens.mapModels(code) }
     val initial=remember(catalogue) { modelRefresh }
-    val offline=LocalOffline.current
     LaunchedEffect(catalogue,modelRefresh) { if (modelRefresh!=initial) catalogue.retry() }
     // Refresh the displayed models at a separate, slower cadence than table state.
-    LaunchedEffect(catalogue,scope,offline) {
-        if (!offline && (scope.models.isNotEmpty() || scope.creatures.isNotEmpty())) while (true) {
+    LaunchedEffect(catalogue,scope) {
+        if (scope.models.isNotEmpty() || scope.creatures.isNotEmpty()) while (true) {
             delay(60000)
             if (!catalogue.loading) catalogue.retry()
         }
@@ -107,5 +112,6 @@ private fun ProjectedTable(code:String,map:JsonObject,modelRefresh:Int) {
     val table=TableCamera.read(camera,document["width"].number(1),document["height"].number(1))
     val frame=if (view==null) Modifier.fillMaxSize() else Modifier.aspectRatio(view.aspect)
     MapPlan(projection.scene,frame,models,broadcast=view,fog=projection.mask,
-        public=true,ground=projection.ground,table=table,modelRefresh=catalogue.revision)
+        public=true,ground=projection.ground,table=table,modelRefresh=catalogue.revision,
+        artwork=screens.mapArtwork,quality=quality)
 }
