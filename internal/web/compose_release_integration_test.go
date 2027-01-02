@@ -202,6 +202,30 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeWeaponInventoryPostgres(t *testing.T) {
+	runSeededComposeFixture(t, "weapon-inventory-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
+		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields)
+VALUES (1,'Оружие',1,'[]'),(19,'Магические предметы',1,'[]');
+INSERT INTO dndshare.item(id,type_id,name,data) VALUES
+(826,1,'Клинок разведчика','{"attacks":[{"dice_id":"d8","count":1}]}'),
+(827,19,'Рунный клинок','{"weapon":{"allowed_base_item_ids":[828]},"attunement":"none"}'),
+(828,1,'Именная рапира','{"attacks":[{"dice_id":"d8","count":1}]}');
+INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status)
+VALUES(826,1,'native'),(827,1,'native'),(828,1,'native');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET data = jsonb_set(data,'{values,items}',
+'{"equipped":[],"sections":[{"id":"bag","name":"Сумка","slots":{"steel:one":0,"rune:one":1},"items":[
+{"uid":"steel:one","item_id":826,"count":5,"params":{"magic_bonus":1},"override":{"name":"Клинки разведчика"}},
+{"uid":"rune:one","item_id":827,"count":1,"params":{"magic":{"attuned":true,"remaining":1},"custom":9},"override":{"name":"Старый рунный клинок"}}]}]}'::jsonb)
+WHERE uuid = $1`, documentTestCharacter)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestComposeInventoryInstancePostgres(t *testing.T) {
 	runSeededComposeFixture(t, "inventory-instance-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
 		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields,instance_fields)

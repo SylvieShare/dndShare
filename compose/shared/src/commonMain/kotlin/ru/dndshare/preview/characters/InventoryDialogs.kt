@@ -124,6 +124,11 @@ internal fun InventoryDetail(
     var removing by remember(uid) { mutableStateOf(false) }
     val original=magicSource(entry,derived.items)
     var editing by remember(uid) { mutableStateOf<JsonObject?>(null) }
+    var transferring by remember(uid) { mutableStateOf<JsonObject?>(null) }
+    transferring?.let { before ->
+        InventoryWeaponTransfer(editor,derived,before,entry,{ transferring=null },close)
+        return
+    }
     editing?.let { before ->
         val reference = before.inventoryReference()
         val previousBase = derived.items[reference]
@@ -195,10 +200,14 @@ internal fun InventoryDetail(
                 SheetCommand(if (worn) "Снять" else "Экипировать", Res.drawable.lucide_shield_check,
                     editor.enabled) { perform("inventory-equip") }
             }
-            if (entry["item_id"].referenceId() != null && resolveWeapon(entry,derived.items) != null)
+            val magicWeapon = original?.data?.get("weapon") is JsonObject
+            if (base?.typeId == 1L || magicWeapon) {
                 SheetCommand("Перенести в оружие", Res.drawable.lucide_swords, editor.enabled) {
-                    editor.checked(close, original) { editor.sheet.equipAttack(uid, derived.items) }
+                    val needsBase = magicWeapon && original != null && chosenBase(original,entry,MagicEquipmentKind.Weapon)==null
+                    if (count > 1 || needsBase) transferring = entry else
+                        editor.checked(close, original) { editor.sheet.equipAttack(uid, derived.items, expected = entry) }
                 }
+            }
             if (editor.owner) for (use in confirmedItemUses(editor.sheet, derived.items, uid)) {
                 SheetCommand(use.rule.text("title").ifBlank { "Использовать" }, Res.drawable.lucide_zap,
                     editor.enabled && use.error.isBlank(), value = "−" + use.cost) {

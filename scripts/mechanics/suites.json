@@ -245,7 +245,8 @@
         "ru.dndshare.client.CharacterRuleParityTest",
         "ru.dndshare.client.WeaponTargetSelectionsTest",
         "ru.dndshare.client.WeaponUseAndFormulaTest",
-        "ru.dndshare.client.character.RestAndResourceTest"
+        "ru.dndshare.client.character.RestAndResourceTest",
+        "ru.dndshare.client.character.WeaponInventoryTest"
       ],
       ":shared:testAndroidHostTest": [
         "ru.dndshare.preview.WeaponVisualModelTest"

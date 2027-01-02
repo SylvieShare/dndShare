@@ -67,10 +67,11 @@ fun magicBaseKinds(item: CatalogueItem):List<MagicEquipmentKind> =
 fun magicSource(entry:JsonObject,items:Map<Long,CatalogueItem>):CatalogueItem? =
     items[entry.inventoryReference()]?.takeIf { it.typeId==19L }
 
-fun chosenBase(item:CatalogueItem,entry:JsonObject,kind:MagicEquipmentKind):Long? =
-    if (kind==MagicEquipmentKind.Weapon && entry["magic_item_id"].referenceId()==item.id)
-        entry["item_id"].referenceId()
-    else magicEquipmentBase(item,entry["params"].objectValue(),kind)
+fun chosenBase(item:CatalogueItem,entry:JsonObject,kind:MagicEquipmentKind):Long? {
+    val physical = if (kind == MagicEquipmentKind.Weapon && entry["magic_item_id"].referenceId() == item.id)
+        entry["item_id"].referenceId()?.takeIf { it > 0 } else null
+    return physical ?: magicEquipmentBase(item,entry["params"].objectValue(),kind)
+}
 
 /** Preserve immutable instance identity, initial maximums and every field
  * that the form does not own. A missing physical base may be assigned once. */

@@ -30,24 +30,6 @@ fun presetAction(derived: DndDerivedValues, kind: PresetAction, critical: Boolea
     return PresetRolls(attack,damage,strength,proficiency,effect,die)
 }
 
-fun CharacterSheet.equipAttack(uid: String, items: Map<Long,CatalogueItem>): List<SheetPatch> {
-    val model = normalizeInventorySpaces(values["items"].objectValue())
-    val entry = requireNotNull(inventoryEntry(model,uid)) { "Предмет больше не найден." }
-    require(entry["item_id"].referenceId() != null && resolveWeapon(entry,items) != null) {
-        "Для этого предмета нет подходящей записи в справочнике."
-    }
-    val count = entry["count"].number(1)
-    val weapons = values["weapon"].arrayValue()
-    val key = if (count > 1) Uuid.random().toString() else uid
-    require(weapons.none { it.objectValue().text("uid") == key })
-    val source=magicSource(entry,items)
-    val configured=if (source!=null && entry["magic_item_id"].referenceId()==null)
-        materializeMagicWeapon(entry,source,items) else entry
-    val active=JsonObject(configured-"count"+("uid" to JsonPrimitive(key)))
-    val changed = inventoryActionPatches(this,uid,"inventory-count",buildJsonObject { put("delta",-1) },items)
-    return changed + SheetPatch(path=sheetPath("values","weapon"),value=JsonArray(weapons+active))
-}
-
 fun CharacterSheet.addMagicAttack(configured:JsonObject,item:CatalogueItem):SheetPatch {
     require(item.typeId==19L && !item.hidden && item.id==configured["magic_item_id"].referenceId())
     require((configured["item_id"].referenceId() ?: 0L)>0L && "count" !in configured && "uid" !in configured)
