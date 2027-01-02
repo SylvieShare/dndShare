@@ -3,7 +3,7 @@ package ru.dndshare.client.character
 import kotlin.test.*
 
 class NameProfilesTest {
-    @Test fun orderAliasesFallbackAndExclusionMatchVue() {
+    @Test fun preservesProfileOrderAliasesFallbackAndExclusion() {
         for (profile in nameProfiles) {
             assertTrue(profile.given.size*profile.family.size>=80)
             val race=profile.aliases.firstOrNull().orEmpty()

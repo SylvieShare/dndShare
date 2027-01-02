@@ -1,6 +1,6 @@
-// Generated from frontend/src/shared/lib/dndNames.js by compose/scripts/export-names.mjs.
 package ru.dndshare.client.character
 
+// Order matters when selecting profiles with overlapping race aliases.
 internal val nameProfiles = listOf(
     NameProfile("half-elf",listOf("полуэльф","half elf"),
         listOf("Аэлин","Бриэль","Вейра","Даэрин","Илиан","Кайрен","Лиара","Мирель","Наэль","Риан","Сайла","Тавен","Фаэна","Элир"),
