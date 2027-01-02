@@ -292,8 +292,18 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
                                             body={"currentPassword": password, "newPassword": changed}, expected=204)
                 updated = session(rotated)
                 second.authenticated(updated, login)
+                _, logout_headers = second.request("/api/user/auth", method="POST",
+                                                  body={"login": login, "password": changed})
+                logged_out = session(logout_headers)
+                second.authenticated(logged_out, login)
+                second.request("/api/user/logout", method="POST", cookie=logged_out)
+                check(not json.loads(second.request("/api/user/checkAuth", cookie=logged_out)[0])["auth"],
+                      "Candidate accepted a session after logout")
+                second.authenticated(updated, login)
             check(not json.loads(first.request("/api/user/checkAuth", cookie=cookie)[0])["auth"],
                   "Rollback restored revoked session")
+            check(not json.loads(first.request("/api/user/checkAuth", cookie=logged_out)[0])["auth"],
+                  "Rollback restored a session ended by logout")
             first.authenticated(updated, login)
             if catalogue:
                 verify_catalogue_rollback(first, base / "next", new["backend"]["commitSha"], dsn, updated, records)
@@ -303,7 +313,7 @@ def rehearse(previous, candidate, snapshots=False, catalogue=False, frontend_upd
             auth = first.request("/api/user/auth", method="POST", body={"login": login, "password": changed})[0]
             check(json.loads(auth)["auth"], "Candidate write did not survive rollback")
             check(check_hosts(first, old) == envelope, "Rollback modified update")
-            print("Verified both binaries, four hosts, update, session and write after rollback",
+            print("Verified both binaries, four hosts, update, logout and write after rollback",
                   old["backend"]["commitSha"], new["backend"]["commitSha"])
 
 
