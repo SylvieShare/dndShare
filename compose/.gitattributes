@@ -1,5 +1,6 @@
 gradlew text eol=lf
 gradlew.bat text eol=crlf
+ios/build-shared.sh text eol=lf
 *.jar binary
 shared/content/** text eol=lf
 shared/content/**/*.webp binary

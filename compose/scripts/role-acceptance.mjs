@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import {randomUUID} from 'node:crypto'
 import {mkdirSync,writeFileSync} from 'node:fs'
 import {join} from 'node:path'
-import {chromium} from 'playwright'
+import {chromium,firefox,webkit} from 'playwright'
 import {waitForOrigin} from './offline-origin-edit.mjs'
 import {waitForPrimaryAction} from './canvas-actions.mjs'
 
@@ -15,8 +15,11 @@ assert.ok(output,'Choose a report directory')
 if(!loopback)assert.match(expectedCommit,/^[a-f0-9]{40}$/)
 
 mkdirSync(output,{recursive:true})
-const browser=await chromium.launch({executablePath:process.env.DND_TEST_CHROMIUM||undefined})
-const report={origin,browser:browser.version(),checks:[]}
+const engines={chromium,firefox,webkit}
+const engine=process.env.DND_TEST_ENGINE||'chromium'
+assert.ok(Object.hasOwn(engines,engine),'Expected chromium, firefox or webkit')
+const browser=await engines[engine].launch(engine==='chromium'?{executablePath:process.env.DND_TEST_CHROMIUM||undefined}:{})
+const report={origin,engine,browser:browser.version(),checks:[]}
 const cleanup=[]
 const writes=new Set()
 const errors=[]
