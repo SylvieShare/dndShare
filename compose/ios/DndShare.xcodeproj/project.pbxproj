@@ -12,6 +12,7 @@
         110000000000000000000073 = { isa = PBXBuildFile; fileRef = 110000000000000000000063; settings = { COMPILER_FLAGS = "-DBASISD_SUPPORT_KTX2_ZSTD=1 -DNDEBUG -O2"; }; };
         110000000000000000000001 = {
             isa = PBXProject;
+            attributes = { TargetAttributes = { 110000000000000000000088 = { TestTargetID = 110000000000000000000002; }; }; };
             buildConfigurationList = 110000000000000000000040;
             compatibilityVersion = "Xcode 14.0";
             developmentRegion = ru;
@@ -21,7 +22,7 @@
             productRefGroup = 110000000000000000000012;
             projectDirPath = "";
             projectRoot = "";
-            targets = (110000000000000000000002);
+            targets = (110000000000000000000002, 110000000000000000000088);
         };
         110000000000000000000002 = {
             isa = PBXNativeTarget;
@@ -36,7 +37,7 @@
         };
         110000000000000000000010 = {
             isa = PBXGroup;
-            children = (110000000000000000000061, 110000000000000000000062, 110000000000000000000063, 110000000000000000000011, 110000000000000000000012, 110000000000000000000027);
+            children = (110000000000000000000061, 110000000000000000000062, 110000000000000000000063, 110000000000000000000011, 110000000000000000000082, 110000000000000000000012, 110000000000000000000027);
             sourceTree = "<group>";
         };
         110000000000000000000011 = {
@@ -47,7 +48,7 @@
         };
         110000000000000000000012 = {
             isa = PBXGroup;
-            children = (110000000000000000000024);
+            children = (110000000000000000000024, 110000000000000000000080);
             name = Products;
             sourceTree = "<group>";
         };
@@ -96,6 +97,52 @@
         110000000000000000000051 = { isa = XCBuildConfiguration; buildSettings = {}; name = Release; };
         110000000000000000000052 = { isa = XCBuildConfiguration; baseConfigurationReference = 110000000000000000000027; buildSettings = {}; name = Debug; };
         110000000000000000000053 = { isa = XCBuildConfiguration; baseConfigurationReference = 110000000000000000000027; buildSettings = {}; name = Release; };
+        110000000000000000000080 = { isa = PBXFileReference; explicitFileType = wrapper.cfbundle; path = DndShareUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+        110000000000000000000081 = { isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationSmokeTests.swift; sourceTree = "<group>"; };
+        110000000000000000000082 = { isa = PBXGroup; children = (110000000000000000000081); path = DndShareUITests; sourceTree = "<group>"; };
+        110000000000000000000083 = { isa = PBXBuildFile; fileRef = 110000000000000000000081; };
+        110000000000000000000084 = { isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (110000000000000000000083); runOnlyForDeploymentPostprocessing = 0; };
+        110000000000000000000085 = { isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
+        110000000000000000000086 = {
+            isa = PBXContainerItemProxy;
+            containerPortal = 110000000000000000000001;
+            proxyType = 1;
+            remoteGlobalIDString = 110000000000000000000002;
+            remoteInfo = DndShare;
+        };
+        110000000000000000000087 = { isa = PBXTargetDependency; target = 110000000000000000000002; targetProxy = 110000000000000000000086; };
+        110000000000000000000088 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = 110000000000000000000089;
+            buildPhases = (110000000000000000000084, 110000000000000000000085);
+            buildRules = ();
+            dependencies = (110000000000000000000087);
+            name = DndShareUITests;
+            productName = DndShareUITests;
+            productReference = 110000000000000000000080;
+            productType = "com.apple.product-type.bundle.ui-testing";
+        };
+        110000000000000000000089 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (110000000000000000000090);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Debug;
+        };
+        110000000000000000000090 = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                GENERATE_INFOPLIST_FILE = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+                PRODUCT_BUNDLE_IDENTIFIER = ru.dndshare.preview.uitests;
+                PRODUCT_NAME = "$(TARGET_NAME)";
+                SDKROOT = iphoneos;
+                SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+                SWIFT_VERSION = 5.0;
+                TARGETED_DEVICE_FAMILY = "1,2";
+                TEST_TARGET_NAME = DndShare;
+            };
+            name = Debug;
+        };
     };
     rootObject = 110000000000000000000001;
 }
