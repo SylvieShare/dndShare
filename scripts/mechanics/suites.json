@@ -273,6 +273,7 @@
       ":rules:jvmTest": [
         "ru.dndshare.client.ConfirmedItemUseParityTest",
         "ru.dndshare.client.RollTriggersTest",
+        "ru.dndshare.client.character.CatalogueInstanceTest",
         "ru.dndshare.client.character.EquipmentInstanceTest"
       ],
       ":shared:testAndroidHostTest": [

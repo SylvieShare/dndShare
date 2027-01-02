@@ -57,6 +57,7 @@ internal fun BagCells(
     enabled:Boolean,drop:(Moving,CellAddress?)->Unit,open:(Moving)->Unit,add:(CellAddress)->Unit,
     fixedColumns:Int?=null,slotLimit:Int=Int.MAX_VALUE,active:CellAddress?=null,hintsEnabled:Boolean=true,
     label:(JsonObject)->String={ inventoryName(it,items) },
+    itemTypes:Map<Long,ItemType> = emptyMap(),
 ) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val currentDrop by rememberUpdatedState(drop)
@@ -150,7 +151,8 @@ internal fun BagCells(
                         } else {
                             val record = resolveInventoryItem(row, items)
                             val showHint=key(address,uid) { allowBagHint(active==address,hovered,focused) }
-                            if (hintsEnabled && active==null && !choosing && showHint) InventoryHint(title,row,record)
+                            if (hintsEnabled && active==null && !choosing && showHint)
+                                InventoryHint(title,row,record,itemTypes[items[row.inventoryReference()]?.typeId])
                             val url=record?.iconImageUrl ?: if (row["item_id"].referenceId()==null)
                                 art[row["icon_preset_id"].referenceId()]?.text("imageUrl") else null
                             Column(Modifier.fillMaxSize().padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally,

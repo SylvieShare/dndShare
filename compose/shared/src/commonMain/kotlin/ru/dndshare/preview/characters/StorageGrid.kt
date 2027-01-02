@@ -18,7 +18,16 @@ import ru.sylvieshare.ui.*
 @Composable
 internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
     val sheet = editor.sheet
+    val context = sheet.catalogueContext()
     val catalogue=LocalSpace.current.catalogue
+    val cachedTypes = rememberRequest(catalogue,context) {
+        catalogue.cachedIndex(context.sourceVersionId)?.types.orEmpty()
+    }.value.orEmpty()
+    var openedTypes by remember(context) { mutableStateOf<Map<Long,ItemType>>(emptyMap()) }
+    val types = remember(derived.metadata.types,cachedTypes,openedTypes) {
+        derived.metadata.types.associateBy(ItemType::id) +
+            cachedTypes.filter { it.instanceFields is JsonArray }.associateBy(ItemType::id) + openedTypes
+    }
     val icons=rememberRequest(catalogue) { catalogue.inventoryIcons() }.value.orEmpty()
     val art=remember(icons) { icons.filter { it.text("purpose")=="item" }.associateBy { it["id"].referenceId() } }
     val emptyCell=icons.firstOrNull { it.text("purpose")=="empty_cell" && it["itemTypeId"].number()==2 }?.text("imageUrl")
@@ -60,7 +69,12 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
     for (section in sections) key(section.text("id")) {
         val id = section.text("id")
         val entries = remember(model, id) { inventorySpaceEntries(model, id) }
-        val weight = inventoryEntriesWeight(entries, derived.items)
+        val weight = remember(entries, derived.items, types) { inventoryEntriesWeight(entries, derived.items, types) }
+        val labels = remember(entries, derived.items, types) {
+            entries.associate { row ->
+                row.text("uid") to inventoryDisplayName(row, derived.items, types[derived.items[row.inventoryReference()]?.typeId])
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ShareTitle(section.text("name").ifBlank { "Рюкзак" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             ShareHint(weight.toString().removeSuffix(".0") + " фн.")
@@ -69,7 +83,9 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
             }
         }
         BagCells(id,entries,section["slots"].objectValue(),move,derived.items,art,emptyCell,worn,
-            editor.enabled,drop,{ item=it },{ empty=it },active=item?.from ?: empty,hintsEnabled=editing==null)
+            editor.enabled,drop,{ item=it },{ empty=it },active=item?.from ?: empty,hintsEnabled=editing==null,
+            label = { labels[it.text("uid")].orEmpty() },
+            itemTypes = types)
     }
     if (editor.canEdit) ShareSecondaryButton({ editing = "" }, Modifier.fillMaxWidth(), enabled = editor.enabled) {
         Text("+   Добавить секцию")
@@ -77,10 +93,11 @@ internal fun StorageGrid(editor: SheetEditor, derived: DndDerivedValues) {
     editing?.let { id ->
         StorageName(editor, sections.find { it.text("id") == id }, model, derived.items) { editing = null }
     }
-    empty?.let { target -> NewInventoryItem(editor, target) { empty = null } }
+    empty?.let { target -> NewInventoryItem(editor, target, types) { empty = null } }
     item?.let { picked ->
         val entry = inventoryEntry(model, picked.uid)
-        if (entry != null) InventoryDetail(editor, derived, entry, picked.uid in worn,
+        if (entry != null) InventoryDetail(editor, derived, entry, picked.uid in worn, types,
+            onType = { type -> openedTypes = openedTypes + (type.id to type) },
             move = { move.selected = picked; item = null }, close = { item = null })
     }
 }

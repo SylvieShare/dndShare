@@ -18,6 +18,17 @@ fun resolveInventoryItem(entry: JsonObject, items: Map<Long, CatalogueItem>): Ca
     )
 }
 
+fun inventoryDescription(entry: JsonObject, item: CatalogueItem?): String =
+    (entry["override"].objectValue()["desc"] as? JsonPrimitive)?.contentOrNull ?: item?.data?.text("desc").orEmpty()
+
+fun inventoryDisplayName(entry: JsonObject, items: Map<Long, CatalogueItem>, type: ItemType?): String {
+    val item = items[entry.inventoryReference()]
+    val labels = item?.let { row ->
+        type.inventoryParameters(row).mapNotNull { it.label(entry["params"].objectValue()) }
+    }.orEmpty()
+    return (listOf(inventoryName(entry, items)) + labels).joinToString(" · ")
+}
+
 private fun JsonElement?.decimal(): Double? {
     val raw = this as? JsonPrimitive ?: return null
     return (if (raw.isString && raw.content.isBlank()) 0.0 else raw.doubleOrNull)?.takeIf {
@@ -34,31 +45,25 @@ private fun inventoryNumber(value: Double): JsonElement =
     else JsonPrimitive(value)
 
 /** Catalogue prices/weights are per purchase; explicit overrides describe one owned unit. */
-fun inventoryItemEconomy(item: CatalogueItem?, entry: JsonObject): InventoryEconomy {
+fun inventoryItemEconomy(item: CatalogueItem?, entry: JsonObject, type: ItemType? = null): InventoryEconomy {
     val data = item?.data ?: JsonObject(emptyMap())
     val custom = entry["override"].objectValue()
     val params = entry["params"].objectValue()
     val count = (entry["count"].decimal() ?: 1.0).coerceAtLeast(1.0)
     val quantity = data["purchase_quantity"].decimal()?.takeIf { it > 0 && it % 1.0 == 0.0 } ?: 1.0
-    val length = params["length_ft"].decimal()?.takeIf { it > 0 }
-    val measuredCost =
-        if (
-            length != null &&
-                data["unit_cost_copper"] != null &&
-                data["unit_cost_copper"] != JsonNull
-        )
-            buildJsonObject {
-                put(
-                    "value",
-                    inventoryNumber(length * (data["unit_cost_copper"].decimal() ?: Double.NaN)),
-                )
-                put("suggest_id", 1)
-            }
-        else null
-    val measuredWeight =
-        if (length != null && data["unit_weight"] != null && data["unit_weight"] != JsonNull)
-            length * (data["unit_weight"].decimal() ?: Double.NaN)
-        else null
+    val measured = item?.let { type.inventoryParameters(it) }
+        ?.firstOrNull { it.costKey.isNotEmpty() || it.weightKey.isNotEmpty() }
+    // Older offline snapshots did not retain the instance schema. Stored lengths still count.
+    val legacy = type?.instanceFields !is JsonArray
+    val length = (measured?.text(params)?.toDoubleOrNull() ?: params["length_ft"].decimal().takeIf { legacy })
+        ?.takeIf { it.isFinite() && it > 0 }
+    val unitCost = data[measured?.costKey ?: if (legacy) "unit_cost_copper" else ""].decimal()
+    val unitWeight = data[measured?.weightKey ?: if (legacy) "unit_weight" else ""].decimal()
+    val measuredCost = if (length != null && unitCost != null) buildJsonObject {
+        put("value", inventoryNumber(length * unitCost))
+        put("suggest_id", 1)
+    } else null
+    val measuredWeight = if (length != null && unitWeight != null) length * unitWeight else null
     val ownCost = custom["cost"]?.takeUnless { it == JsonNull }
     val ownWeight = custom["weight"]?.takeUnless { it == JsonNull }
     val cost = ownCost ?: measuredCost ?: data["cost"]?.takeUnless { it == JsonNull }
@@ -87,10 +92,12 @@ fun inventoryItemEconomy(item: CatalogueItem?, entry: JsonObject): InventoryEcon
     )
 }
 
-fun inventoryEntriesWeight(entries: List<JsonObject>, items: Map<Long, CatalogueItem>): Double =
-    inventoryRounded(
-        entries.sumOf { inventoryItemEconomy(resolveInventoryItem(it, items), it).weight ?: 0.0 }
-    )
+fun inventoryEntriesWeight(
+    entries: List<JsonObject>, items: Map<Long, CatalogueItem>, types: Map<Long, ItemType> = emptyMap(),
+): Double = inventoryRounded(entries.sumOf { entry ->
+    val item = resolveInventoryItem(entry, items)
+    inventoryItemEconomy(item, entry, types[item?.typeId]).weight ?: 0.0
+})
 
 fun inventoryPrice(raw:JsonElement?,fallback:String="",lookup:(Long?)->String={""}):String {
     fun JsonElement?.scalar()=(this as? JsonPrimitive)?.contentOrNull?.trim().orEmpty()

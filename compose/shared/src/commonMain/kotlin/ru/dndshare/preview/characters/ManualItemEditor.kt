@@ -4,7 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import kotlinx.serialization.json.*
@@ -17,13 +16,10 @@ import ru.sylvieshare.ui.*
 internal fun ManualFields(value:ManualItem,update:(ManualItem)->Unit) {
     val repo=LocalSpace.current.catalogue
     val icons=rememberRequest(repo) { repo.inventoryIcons().filter { it.text("purpose")=="item" } }
-    ShareLabeledField(value.name,{ update(value.copy(name=it.take(150))) },"Название")
-    DescriptionField(value.description, "Описание") { update(value.copy(description = it)) }
+    InventoryIdentityFields(value.name,value.description,{ update(value.copy(name=it)) },
+        { update(value.copy(description=it)) })
     ShareLabeledField(value.weight,{ update(value.copy(weight=it)) },"Вес одного предмета, фн.")
-    Row(verticalAlignment=Alignment.CenterVertically) {
-        Text("Расходуемый",Modifier.weight(1f))
-        ShareSwitch(value.consumable,{update(value.copy(consumable=it))})
-    }
+    InventoryConsumableField(value.consumable) { update(value.copy(consumable=it)) }
     val rows=icons.value.orEmpty()
     val selected=rows.find { it["id"].referenceId()==value.icon }
     ShareHint("Значок · "+(selected?.text("name") ?: if (value.icon==null) "Без значка" else "№"+value.icon))

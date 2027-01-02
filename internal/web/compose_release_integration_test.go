@@ -202,6 +202,27 @@ func TestComposePartyPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeInventoryInstancePostgres(t *testing.T) {
+	runSeededComposeFixture(t, "inventory-instance-postgres.mjs", dndReleaseSheet, func(t *testing.T, f authHTTPFixture) {
+		_, err := f.pool.Exec(t.Context(), `INSERT INTO dndshare.item_type(id,name,source_id,fields,instance_fields)
+VALUES(2,'Вещи',1,'[]','[{"key":"length_ft","name":"Длина","type":"int","min":1,"max":200,"default":50,"unit":"фт.",
+"applies_when":{"item_data_key":"measurement","value":"length"},"unit_cost_data_key":"unit_cost_copper","unit_weight_data_key":"unit_weight"}]');
+INSERT INTO dndshare.item(id,type_id,name,data) VALUES(825,2,'Верёвка пеньковая',
+'{"desc":"Крепкая верёвка","measurement":"length","unit_cost_copper":2,"unit_weight":0.2}');
+INSERT INTO dndshare.item_version_compatibility(item_id,source_version_id,status) VALUES(825,1,'native');`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.pool.Exec(t.Context(), `UPDATE dndshare."char" SET data = jsonb_set(data,'{values,items}',
+'{"equipped":[],"sections":[{"id":"bag","name":"Сумка","slots":{"rope:one":0},
+"items":[{"uid":"rope:one","item_id":825,"count":3,"params":{"length_ft":50,"custom":7},"override":{"opaque":"keep"}}]}]}'::jsonb)
+WHERE uuid = $1`, documentTestCharacter)
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
 func TestComposeMapScreenPostgres(t *testing.T) {
 	runComposeFixture(t, "map-screen-postgres.mjs", dndReleaseSheet)
 }

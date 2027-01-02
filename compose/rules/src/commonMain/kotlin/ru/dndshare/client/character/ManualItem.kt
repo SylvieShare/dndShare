@@ -3,9 +3,12 @@ package ru.dndshare.client.character
 import kotlinx.serialization.json.*
 import ru.dndshare.client.model.text
 
+internal fun itemPounds(raw: String): Double? =
+    raw.trim().replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0 }
+
 data class ManualItem(val name:String,val description:String="",val weight:String="",val consumable:Boolean=false,
                       val icon:Long?=null) {
-    private val pounds get()=weight.trim().replace(',','.').toDoubleOrNull()?.takeIf { it.isFinite() && it>=0 }
+    private val pounds get()=itemPounds(weight)
     val valid get()=name.trim().length in 1..150 && (weight.isBlank() || pounds!=null) && (icon==null || icon>0)
 
     fun fields(previous:JsonObject?=null):JsonObject {

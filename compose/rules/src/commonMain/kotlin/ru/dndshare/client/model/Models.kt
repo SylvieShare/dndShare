@@ -47,6 +47,7 @@ data class ItemType(
     val description: String? = null,
     val iconImageUrl: String? = null,
     val coverImageUrl: String? = null,
+    val instanceFields: JsonElement? = null,
 )
 
 @Serializable

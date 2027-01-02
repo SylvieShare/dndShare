@@ -27,6 +27,7 @@ fun inventoryShelfPatch(sheet: CharacterSheet, source: String?, name: String): S
 fun inventoryInsertPatch(
     sheet: CharacterSheet, space: String, slot: Int, item: CatalogueItem?, name: String, count: Int,
     charges: Map<String,String> = emptyMap(),customized:JsonObject?=null,manual:ManualItem?=null,
+    type: ItemType? = null,
 ): SheetPatch {
     require(manual==null || (item==null && customized==null))
     require(count in 1..1_000_000 && slot >= 0)
@@ -63,8 +64,14 @@ fun inventoryInsertPatch(
             } else {
                 put("item_id",item?.id?.let(::JsonPrimitive) ?: JsonNull)
                 put("params",buildJsonObject {
-                    if (item?.data?.text("measurement")=="length") put("length_ft",50)
-                    if (item!=null) newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
+                    if (type?.instanceFields !is JsonArray && item?.data?.text("measurement")=="length") put("length_ft",50)
+                    if (item!=null) {
+                        for (field in type.inventoryParameters(item)) {
+                            field.default?.let { default -> runCatching { field.value(default) }.getOrNull() }
+                                ?.let { put(field.key,it) }
+                        }
+                        newItemParams(item,charges).forEach { (key,value) -> put(key,value) }
+                    }
                 })
             }
             if (item==null) {

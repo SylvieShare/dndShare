@@ -50,7 +50,7 @@ internal fun StorageName(editor: SheetEditor, previous: JsonObject?, model: Json
 }
 
 @Composable
-internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () -> Unit) {
+internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, types: Map<Long, ItemType>, close: () -> Unit) {
     val sheet = editor.sheet
     var browsing by remember { mutableStateOf(false) }
     var manual by remember { mutableStateOf(false) }
@@ -90,7 +90,8 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
         },
         confirmButton = { ShareButton({
             if (magic!=null) configure=true else editor.checked(close) {
-                listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },custom.name,count,charges,manual=custom.takeIf { manual }))
+                listOf(inventoryInsertPatch(sheet,slot.section,slot.slot,record.takeUnless { manual },custom.name,count,charges,
+                    manual=custom.takeIf { manual },type=types[record?.typeId]))
             }
         }, enabled = editor.enabled && (if (manual) custom.valid else magic!=null || record?.let {
             runCatching { newItemParams(it,charges) }.isSuccess
@@ -111,19 +112,29 @@ internal fun NewInventoryItem(editor: SheetEditor, slot: CellAddress, close: () 
 
 @Composable
 internal fun InventoryDetail(
-    editor: SheetEditor, derived: DndDerivedValues, entry: JsonObject, worn: Boolean,
-    move: () -> Unit, close: () -> Unit,
+    editor: SheetEditor, derived: DndDerivedValues, entry: JsonObject, worn: Boolean, types: Map<Long, ItemType>,
+    onType: (ItemType) -> Unit, move: () -> Unit, close: () -> Unit,
 ) {
     val uid = entry.text("uid")
     val item = resolveInventoryItem(entry, derived.items)
-    val title = inventoryName(entry, derived.items)
-    val economy = inventoryItemEconomy(item, entry)
+    val base = derived.items[entry.inventoryReference()]
+    val type = types[base?.typeId]
+    val title = inventoryDisplayName(entry, derived.items, type)
+    val economy = inventoryItemEconomy(item, entry, type)
     var removing by remember(uid) { mutableStateOf(false) }
     val original=magicSource(entry,derived.items)
-    var editing by remember(uid) { mutableStateOf(false) }
-    if (editing) {
-        ManualItemEditor(editor,entry) { editing=false }
-        return
+    var editing by remember(uid) { mutableStateOf<JsonObject?>(null) }
+    editing?.let { before ->
+        val reference = before.inventoryReference()
+        val previousBase = derived.items[reference]
+        if (reference == null) {
+            ManualItemEditor(editor,before) { editing=null }
+            return
+        }
+        if (previousBase != null) {
+            CatalogueInstanceEditor(editor,before,entry,previousBase,types[previousBase.typeId],onType) { editing=null }
+            return
+        }
     }
     fun perform(op: String, data: JsonObject = JsonObject(emptyMap())) {
         val event = when (op) {
@@ -137,7 +148,7 @@ internal fun InventoryDetail(
         }
     }
     val count = entry["count"].number(1)
-    val description = entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
+    val description = inventoryDescription(entry,item)
     var details by remember(uid) { mutableStateOf(false) }
     val nav = LocalNav.current
     val catalogueEntry = item?.takeIf { it.id > 0 }
@@ -173,7 +184,8 @@ internal fun InventoryDetail(
         else -> null
     }
     SheetMenu(title, item?.iconImageUrl, Res.drawable.lucide_box, close, summary, openDescription) {
-        if (editor.canEdit && manual) SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = true }
+        if (editor.canEdit && (manual || base != null))
+            SheetCommand("Изменить", Res.drawable.lucide_pencil, editor.enabled) { editing = entry }
         if (original != null) SourceActions(editor, derived, "magic_items", uid, original, "")
         ItemUseButton(editor, derived, "items", entry, close)
         TransferCommand(editor,"items",entry,title,item?.iconImageUrl,close)

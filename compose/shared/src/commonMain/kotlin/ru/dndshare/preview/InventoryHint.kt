@@ -22,7 +22,7 @@ internal class BagHintState {
     var active by mutableStateOf<BagHint?>(null)
 }
 
-internal class BagHint(val title:String,val entry:JsonObject,val item:CatalogueItem?) {
+internal class BagHint(val title:String,val entry:JsonObject,val item:CatalogueItem?,val type:ItemType?) {
     var bounds by mutableStateOf(IntRect.Zero)
 }
 
@@ -55,9 +55,9 @@ internal fun allowBagHint(menu:Boolean, hovered:State<Boolean>, focused:State<Bo
 // The cell owns the delay and anchor. The current window owns the drawing,
 // so reflow never disposes a separate rendering surface under a pending frame.
 @Composable
-internal fun BoxScope.InventoryHint(title:String,entry:JsonObject,item:CatalogueItem?) {
+internal fun BoxScope.InventoryHint(title:String,entry:JsonObject,item:CatalogueItem?,type:ItemType?) {
     val host=LocalBagHints.current ?: return
-    val hint=remember(title,entry,item) { BagHint(title,entry,item) }
+    val hint=remember(title,entry,item,type) { BagHint(title,entry,item,type) }
     Box(Modifier.matchParentSize().onGloballyPositioned { hint.bounds=it.boundsInRoot().roundToIntRect() })
     LaunchedEffect(host,hint) {
         delay(480)
@@ -70,7 +70,7 @@ internal fun BoxScope.InventoryHint(title:String,entry:JsonObject,item:Catalogue
 internal fun BoxScope.InventoryHintLayer() {
     val hint=LocalBagHints.current?.active ?: return
     var origin by remember { mutableStateOf<IntOffset?>(null) }
-    Layout(content={ HintCard(hint.title,hint.entry,hint.item) },
+    Layout(content={ HintCard(hint.title,hint.entry,hint.item,hint.type) },
         modifier=Modifier.matchParentSize().onGloballyPositioned { origin=it.positionInRoot().round() }
     ) { children,constraints ->
         val size=IntSize(constraints.maxWidth,constraints.maxHeight)
@@ -86,9 +86,9 @@ internal fun BoxScope.InventoryHintLayer() {
 }
 
 @Composable
-private fun HintCard(title:String,entry:JsonObject,item:CatalogueItem?) {
-    val details=entry["override"].objectValue().text("desc").ifBlank { item?.data?.text("desc").orEmpty() }
-    val economy=inventoryItemEconomy(item,entry)
+private fun HintCard(title:String,entry:JsonObject,item:CatalogueItem?,type:ItemType?) {
+    val details=inventoryDescription(entry,item)
+    val economy=inventoryItemEconomy(item,entry,type)
     val price=inventoryPrice(economy.cost,item?.data?.text("price").orEmpty())
     val summary=listOfNotNull(price.takeIf { it.isNotBlank() },economy.weight?.let { it.toString().removeSuffix(".0")+" фн." }).joinToString(" · ")
     ShareTile(Modifier.widthIn(max=290.dp),color=Share.colors.raised,padding=PaddingValues(12.dp),gap=6.dp) {

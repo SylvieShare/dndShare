@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
 import ru.dndshare.client.model.*
 import kotlin.test.*
 
@@ -15,7 +16,9 @@ class HandbookSyncTest {
         val db=Memory()
         val cover=CatalogueItem(190,15,"Покров")
         val word=Suggest(7,12,"Огонь")
-        val metadata=HandbookMetadata(types=listOf(ItemType(15,"Эффекты")),
+        val measured=ItemType(2,"Вещи",instanceFields=Json.parseToJsonElement(
+            """[{"key":"length_ft","type":"int","default":50,"applies_when":{"item_data_key":"measurement","value":"length"}}]"""))
+        val metadata=HandbookMetadata(types=listOf(ItemType(15,"Эффекты"),measured),
             suggestTypes=listOf(SuggestType(12,"Урон")),suggests=mapOf("12" to listOf(word)))
         val snapshot=SyncPage(1,listOf(SyncEntry(190,1,"a",false,cover)),metadata,
             full=true,hasMore=false,cursor="start",visibleIds=listOf(190),serverTime="a")
