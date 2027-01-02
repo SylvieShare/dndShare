@@ -107,7 +107,11 @@ try {
     throw received
   }
   await waitForOrigin(compose,36)
-  assert.ok(!(await compose.screenshot({clip})).equals(before),'The visible master field did not update')
+  const painted=Date.now()+8000
+  while((await compose.screenshot({clip})).equals(before)){
+    assert.ok(Date.now()<painted,'The visible master field did not update')
+    await compose.waitForTimeout(100)
+  }
 
   const tap=async(x,y)=>{await compose.mouse.click(x,y,{delay:60});await compose.waitForTimeout(620)}
   async function enter(value){

@@ -1,12 +1,64 @@
 // Post-publication only. No account, writes or persistent browser profile.
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
 import {createRequire} from 'node:module'
-import {mkdirSync,writeFileSync} from 'node:fs'
+import {createReadStream,mkdirSync,readFileSync,writeFileSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {fileURLToPath,pathToFileURL} from 'node:url'
 
 const origin='https://new.dndshare.ru'
 const root=fileURLToPath(new URL('../../',import.meta.url))
+const hosts=['dndshare.ru','www.dndshare.ru','new.dndshare.ru','legacy.dndshare.ru']
+const readJson=filename=>JSON.parse(readFileSync(filename,'utf8'))
+const sha256=bytes=>createHash('sha256').update(bytes).digest('hex')
+
+async function releaseSite(directory){
+  const archive=readJson(join(directory,'artifact.json'))
+  const release=readJson(join(directory,'web/release-info.json'))
+  assert.match(archive.commitSha,/^[a-f0-9]{40}$/)
+  assert.equal(release.backend.commitSha,archive.commitSha)
+  assert.equal(release.webClient,'split')
+  const digest=createHash('sha256')
+  for await (const chunk of createReadStream(join(directory,'web/release.tar.gz')))digest.update(chunk)
+  assert.equal(digest.digest('hex'),archive.archiveSha256)
+  const vue=readFileSync(join(directory,'frontend/index.html'))
+  assert.equal(sha256(vue),archive.frontendFiles['index.html'])
+  const site=join(archive.sourceCheckout,'internal/assets/dist')
+  const compose=readFileSync(join(site,'compose.html'))
+  const worker=readFileSync(join(site,'dnd-worker.js'))
+  const entry=/src="\/(static\/compose-[a-f0-9]{24})\/start[.]js"/.exec(compose.toString())
+  assert.ok(entry,'Expected a versioned Compose entry')
+  const bundle=entry[1]
+  return {sha:archive.commitSha,bundle,vue,compose,worker,start:readFileSync(join(site,bundle,'start.js'))}
+}
+
+export async function verifyPublicRouting(site,request=fetch){
+  const read=async (host,route)=>{
+    const address='https://'+host+route
+    const response=await request(address,{redirect:'error',signal:AbortSignal.timeout(15000)})
+    assert.equal(response.status,200,host+route)
+    return Buffer.from(await response.arrayBuffer())
+  }
+  return Promise.all(hosts.map(async host=>{
+    const [health,html,worker]=await Promise.all([
+      read(host,'/api/health'),read(host,'/handbook'),read(host,'/dnd-worker.js'),
+    ])
+    const meta=JSON.parse(health)
+    assert.equal(meta.status,'ok',host)
+    assert.equal(meta.commitSha,site.sha,host)
+    const preview='https://'+host===origin
+    assert.ok(html.equals(preview?site.compose:site.vue),host+' entry differs from the release')
+    if(preview){
+      assert.ok(worker.equals(site.worker),host+' worker differs from the release')
+      assert.ok((await read(host,'/'+site.bundle+'/start.js')).equals(site.start),host+' loader differs from the release')
+    }else{
+      assert.match(worker.toString(),/registration[.]unregister/,host+' retired worker')
+      assert.ok(!worker.includes('self.bundle='),host+' serves a Compose worker')
+    }
+    return {host,client:preview?'Compose':'Vue',commit:meta.commitSha,
+      entrySha256:sha256(html),workerSha256:sha256(worker)}
+  }))
+}
 
 export function publicRequest(method,address){
   const u=new URL(address)
@@ -97,7 +149,13 @@ export async function verifyPreview(sha,bundle,output){
 }
 
 if(process.argv[1]&&pathToFileURL(resolve(process.argv[1])).href===import.meta.url){
-  const [sha,bundle,output]=process.argv.slice(2)
-  assert.ok(output,'Usage: node scripts/release/preview-check.mjs <commit> <static/compose-hash> <output>')
-  await verifyPreview(sha,bundle,resolve(output))
+  const [first,second,output]=process.argv.slice(2)
+  assert.ok(second&&output,'Usage: preview-check.mjs --artifact <release directory> <output>, or <commit> <static/compose-hash> <output>')
+  if(first==='--artifact'){
+    const site=await releaseSite(resolve(second))
+    const hosts=await verifyPublicRouting(site)
+    mkdirSync(output,{recursive:true})
+    writeFileSync(join(output,'routing.json'),JSON.stringify({composePrefix:site.bundle,hosts},null,2))
+    await verifyPreview(site.sha,site.bundle,resolve(output))
+  }else await verifyPreview(first,second,resolve(output))
 }
