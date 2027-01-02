@@ -3,6 +3,7 @@ package ru.dndshare.preview
 import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.RedDamageKind
 
 internal fun redWeaponOutcome(result:JsonObject):String=buildList {
     result["ammoSpent"].number().takeIf { it>0 }?.let { add("Расход · $it патр.") }
@@ -12,7 +13,10 @@ internal fun redWeaponOutcome(result:JsonObject):String=buildList {
         if (options["critical"]==JsonPrimitive(true)) add("Критическая травма")
         if (options.text("location")=="head") add("Голова")
         if (options["nonlethal"]==JsonPrimitive(true)) add("Оглушение")
-        when(options.text("armorMode")) { "half"->add("Половина SP"); "ignore"->add("Обход брони") }
+        if (!result.effectWithoutDice()) when(options.text("armorMode")) {
+            "half" -> add("Половина SP")
+            "ignore" -> add("Обход брони")
+        }
         val onlyWear=options["ablationOnly"]==JsonPrimitive(true)
         if (options["ignoreSPBelow"].number()>0) add("Обход при SP < "+options.text("ignoreSPBelow"))
         if (onlyWear) add("Только износ · "+options["ablation"].number(1)+" SP")
@@ -22,6 +26,15 @@ internal fun redWeaponOutcome(result:JsonObject):String=buildList {
 
 internal fun redEffectOnly(data:JsonObject):Boolean =
     data["damageRoll"]==JsonPrimitive(true) && data["red"].objectValue().effectWithoutDice()
+
+internal fun redEventDamageOptions(data:JsonObject) =
+    data["redDamage"].objectValue().ifEmpty { data["red"].objectValue()["damageOptions"].objectValue() }
+
+internal fun redEventDamageKind(data:JsonObject) = when {
+    redEventDamageOptions(data)["ablationOnly"]==JsonPrimitive(true) -> RedDamageKind.ArmorWear
+    redEffectOnly(data) -> RedDamageKind.ManualEffect
+    else -> RedDamageKind.Damage
+}
 
 internal fun JsonObject.effectWithoutDice()=this["total"].number(-1)==0 &&
     this["dice"].arrayValue().isEmpty() && text("effect").isNotBlank()

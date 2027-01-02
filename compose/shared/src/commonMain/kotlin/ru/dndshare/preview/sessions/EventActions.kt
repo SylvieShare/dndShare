@@ -14,6 +14,7 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.character.creation.statTitles
 import ru.dndshare.client.model.*
+import ru.dndshare.client.red.RedDamageKind
 import ru.dndshare.data.*
 import ru.dndshare.preview.*
 import ru.sylvieshare.ui.*
@@ -82,8 +83,11 @@ internal fun EventActions(view:SessionView,event:JsonObject,enabled:Boolean,send
             }
         }
     }
-    if (owner && damage) ShareSecondaryButton({picker=Picker(ChronicleStep.Impact)},enabled=enabled) {
-        Text("Применить к целям")
+    if (owner && damage) when(val kind=redEventDamageKind(data)) {
+        RedDamageKind.ManualEffect -> ShareHint("Особый эффект разыгрывается отдельно.")
+        else -> ShareSecondaryButton({picker=Picker(ChronicleStep.Impact)},enabled=enabled) {
+            Text(if (kind==RedDamageKind.ArmorWear) "Применить износ" else "Применить к целям")
+        }
     }
     ImpactList(impacts,saves)
     if (owner) picker?.let { choice ->
@@ -132,7 +136,12 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
     val title=when(step) {
         ChronicleStep.Save -> "Бросить"
         ChronicleStep.Targets -> "Сохранить цели"
-        ChronicleStep.Impact -> when(picker.decision) { "success" -> "Применить успех"; "failure" -> "Применить провал";else -> "Применить" }
+        ChronicleStep.Impact -> when {
+            picker.decision=="success" -> "Применить успех"
+            picker.decision=="failure" -> "Применить провал"
+            redEventDamageKind(data)==RedDamageKind.ArmorWear -> "Применить износ"
+            else -> "Применить"
+        }
     }
     ShareDialog(onDismissRequest=close,title={ ShareHeading(title) },text={
         Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
@@ -141,7 +150,7 @@ private fun EventTargetDialog(view:SessionView,event:JsonObject,picker:Picker,en
                 if (step==ChronicleStep.Save) ChooseRow("Режим спасброска",modes,listOf(mode)) { mode=it }
                 if (available.targets.isEmpty()) ShareHint("Нет доступных целей для этого действия.")
                 val armor=rememberTargetArmor(view,available.targets,available.profiles)
-                val redOptions=data["redDamage"].objectValue().ifEmpty { data["red"].objectValue()["damageOptions"].objectValue() }
+                val redOptions=redEventDamageOptions(data)
                 val redTargets=rememberRedTargets(view,available.targets,(redOptions["location"] as? JsonPrimitive)?.contentOrNull)
                 for (target in available.targets) {
                     val key=requireNotNull(sequenceTargetKey(target))

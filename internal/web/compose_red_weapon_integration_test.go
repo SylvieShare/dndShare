@@ -28,6 +28,33 @@ func TestComposeRedWeaponPostgres(t *testing.T) {
 	}
 }
 
+func TestComposeRedAmmoPostgres(t *testing.T) {
+	sheet := composeReleaseSystems()[1]
+	sheet.document = `{"system":"cyberpunk-red","schemaVersion":1,"values":{
+ "identity":{"handle":"Астра"},"stats":{"INT":6,"REF":8,"DEX":8,"TECH":6,"COOL":6,"WILL":6,"LUCK":6,"MOVE":6,"BODY":6,"EMP":6},
+ "skills":[{"uid":"bow-skill","key":"archery","rank":8}],"roles":[],
+ "health":{"current":40},"luck":{"current":6},"humanity":{"current":60},
+ "inventory":{"spaces":[],"entries":[
+ {"uid":"bow","key":"weapon-bow","count":1,"equipped":true,"loaded":1,"ammoUid":"basic"},
+ {"uid":"basic","key":"ammo-arrow-basic","count":2},{"uid":"special","key":"ammo-arrow-sleep","count":3}]},
+ "cyberware":{"installations":[]},"netrunning":{}}}`
+	f := runSeededComposeFixture(t, "red-ammo-postgres.mjs", sheet, seedComposeRedRoom)
+	var ok bool
+	err := f.pool.QueryRow(t.Context(), `SELECT data#>>'{values,health,current}'='40'
+ AND data#>>'{values,inventory,entries,0,loaded}'='0'
+ AND data#>>'{values,inventory,entries,0,lastAttack,ammoKey}'='ammo-arrow-sleep'
+ AND data#>>'{values,inventory,entries,0,lastAttack,damageResolved}'='true'
+ AND data#>>'{values,inventory,entries,1,count}'='3' AND data#>>'{values,inventory,entries,2,count}'='2'
+ AND (SELECT count(*)=2 FROM dndshare.session_event WHERE session_id=10)
+ AND (SELECT count(*)=1 FROM dndshare.session_event WHERE session_id=10
+      AND data#>>'{red,total}'='0' AND length(data#>>'{red,effect}')>0 AND NOT (data?'impacts'))
+ AND (SELECT count(*)=3 FROM dndshare.character_change WHERE char_id=c.id)
+ FROM dndshare."char" c WHERE uuid=$1`, documentTestCharacter).Scan(&ok)
+	if err != nil || !ok {
+		t.Fatalf("expected one reload, one attack and one manual effect receipt without an HP impact: %v", err)
+	}
+}
+
 func seedComposeRedRoom(t *testing.T, f authHTTPFixture) {
 	ctx := t.Context()
 	installed, err := f.store.InstallRedCatalogue(ctx, cyberpunkred.CoreHash(), true)

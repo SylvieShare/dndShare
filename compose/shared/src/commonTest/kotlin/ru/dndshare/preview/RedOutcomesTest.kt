@@ -2,6 +2,7 @@ package ru.dndshare.preview
 
 import kotlinx.serialization.json.*
 import kotlin.test.*
+import ru.dndshare.client.red.RedDamageKind
 import ru.dndshare.preview.sessions.redTargetSP
 import ru.dndshare.preview.sessions.redTargetValues
 
@@ -53,9 +54,22 @@ class RedOutcomesTest {
         assertEquals(RedImpactSummary(0,"Тело · 10 SP (−1)",""),acid)
         val data=row("""{"damageRoll":true,"red":{"total":0,"expression":"0","dice":[],"effect":"Кислота","damageOptions":{"ablationOnly":true,"ablation":1}}}""")
         assertTrue(redEffectOnly(data))
+        assertEquals(RedDamageKind.ArmorWear,redEventDamageKind(data))
         assertFalse(redEffectOnly(row("""{"damageRoll":true,"result":{"total":0}}""")))
         val message=redEventOutcome(data)
         assertEquals("Только износ · 1 SP · Кислота",message)
+    }
+
+    @Test fun theManualEffectDoesNotAdvertiseApplyingZeroDamage() {
+        val manual=row("""{"damageRoll":true,"redDamage":{"armorMode":"ignore","ablation":0},
+            "red":{"total":0,"expression":"0","dice":[],"effect":"Отдельная проверка",
+            "damageOptions":{"armorMode":"ignore","ablation":0}}}""")
+        assertEquals(RedDamageKind.ManualEffect,redEventDamageKind(manual))
+        assertEquals("Отдельная проверка",redEventOutcome(manual))
+        val delayed=row("""{"damageRoll":true,"red":{"total":5,"dice":[5],"effect":"Последствие при пробитии"}}""")
+        assertEquals(RedDamageKind.Damage,redEventDamageKind(delayed))
+        val wear=row("""{"damageRoll":true,"redDamage":{"ablationOnly":true},"red":{"total":0,"dice":[]}}""")
+        assertEquals(RedDamageKind.ArmorWear,redEventDamageKind(wear))
     }
 
     @Test fun actualDamageIsCappedAndArmorIsNotTemporaryHealth() {

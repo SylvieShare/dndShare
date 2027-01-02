@@ -27,6 +27,30 @@ class RedWeaponsTest {
     }
     private fun RedPlay.gun()=requireNotNull(weapon(entries.first()))
 
+    @Test fun damageUsesTheAmmunitionFromTheAttackEvenAfterReloading() {
+        val base=play()
+        val acid=item(2,"ap","ammo","""{"ammoVariety":"rifle","ammoType":"acid"}""")
+        val sleep=item(3,"normal","ammo","""{"ammoVariety":"rifle","ammoType":"sleep"}""")
+        val entries=base.entries.toMutableList()
+        entries[0]=JsonObject(entries.first()+("lastAttack" to buildJsonObject {
+            put("mode","single");put("ammoKey","ap")
+        }))
+        val document=applySheetPatches(source,listOf(SheetPatch(
+            path=sheetPath("values","inventory","entries"),value=JsonArray(entries)
+        )))
+        fun actor(doc:JsonObject)=RedPlay(doc["values"].objectValue(),base.core,
+            base.catalogue+mapOf("ap" to acid,"normal" to sleep))
+        val before=actor(document).gun()
+        assertEquals(RedDamageKind.ArmorWear,before.loadedDamageKind)
+        assertEquals(listOf(RedDamageKind.ArmorWear,RedDamageKind.ManualEffect),before.ammunition.map { it.damageKind })
+        val after=actor(applySheetPatches(document,before.reload("b"))).gun()
+        assertEquals(RedDamageKind.ManualEffect,after.loadedDamageKind)
+        assertEquals(RedDamageKind.ArmorWear,after.lastDamageKind)
+        assertEquals(acid,after.lastAmmo)
+        assertEquals("damage",after.request(true).text("kind"))
+        assertEquals("Износ · ap",after.request(true).text("title"))
+    }
+
     @Test fun changingStockIsAtomicAndConservesAmmunition() {
         val weapon=play().gun()
         assertEquals(listOf("a","b"),weapon.ammunition.map { it.uid })

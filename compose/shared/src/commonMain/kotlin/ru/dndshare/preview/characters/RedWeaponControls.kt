@@ -23,7 +23,12 @@ internal fun RedWeaponControls(weapon:RedWeapon,editor:SheetEditor,hp:RedHealth,
     val ammo=weapon.capacity>0
     var reload by remember(weapon.row) { mutableStateOf(false) }
     val facts=weapon.item.facts
-    Text(listOfNotNull(weapon.damageLabel(body).takeIf(String::isNotBlank),
+    val damageLabel=when(weapon.loadedDamageKind) {
+        RedDamageKind.Damage -> weapon.damageLabel(body)
+        RedDamageKind.ArmorWear -> "Износ SP"
+        RedDamageKind.ManualEffect -> "Особый эффект"
+    }
+    Text(listOfNotNull(damageLabel.takeIf(String::isNotBlank),
         facts.text("rof").takeIf(String::isNotBlank)?.let { "ROF $it" },
         if(ammo) "${weapon.loaded} / ${weapon.capacity} патр." else null).joinToString("  ·  "),color=redCyan)
     if (ammo && weapon.loaded>0) weapon.ammoName?.let { ShareHint(it) }
@@ -31,7 +36,9 @@ internal fun RedWeaponControls(weapon:RedWeapon,editor:SheetEditor,hp:RedHealth,
     if (!editor.canEdit) return
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
         ShareButton({ roll(weapon.request()) },enabled=ready && reason==null && !hp.dead) { Text("Атака") }
-        ShareSecondaryButton({ roll(weapon.request(true)) },enabled=ready && weapon.canDamage && !hp.dead) { Text("Урон") }
+        ShareSecondaryButton({ roll(weapon.request(true)) },enabled=ready && weapon.canDamage && !hp.dead) {
+            Text(weapon.lastDamageKind.label)
+        }
         if (ammo) ShareSecondaryButton({reload=true},enabled=editor.enabled) {
             Text(if (weapon.reloadSteps>1) "Зарядить · ${weapon.progress+1}/${weapon.reloadSteps}" else "Зарядить")
         }
@@ -52,8 +59,11 @@ internal fun RedWeaponControls(weapon:RedWeapon,editor:SheetEditor,hp:RedHealth,
             else if (weapon.loaded>0) ShareHint("Остаток магазина вернётся в исходный запас · ${weapon.loaded}")
             val sources=weapon.ammunition
             if (sources.isEmpty()) ShareHint("В инвентаре нет подходящих патронов.")
-            for (stock in sources) ShareValueRow(stock.name,"× ${stock.count}",filled=true,
-                onClick=if(editor.enabled && !weapon.missingStock) ({editor.checked({reload=false}) { weapon.reload(stock.uid) }}) else null)
+            for (stock in sources) {
+                ShareValueRow(stock.name,"× ${stock.count}",filled=true,
+                    onClick=if(editor.enabled && !weapon.missingStock) ({editor.checked({reload=false}) { weapon.reload(stock.uid) }}) else null)
+                stock.damageKind.note()?.let { ShareHint(it,Modifier.padding(horizontal=10.dp)) }
+            }
 
         } },confirmButton={ ShareTextButton({reload=false}) { Text("Закрыть") } })
 }
@@ -85,12 +95,14 @@ internal fun RedWeaponRollDialog(hp:RedHealth,request:JsonObject,ready:Boolean,b
         range && weapon.shell && distance.toInt()>6 -> "Дробь действует в пределах 6 м."
         else -> weapon.unavailable(hp.stats.score("BODY"))
     }
-    ShareDialog(onDismissRequest={if(!busy)close()},title={ RedTitle(request.text("title")) },
+    val title=if (damage && weapon!=null) "${weapon.lastDamageKind.label} · ${weapon.item.name}" else request.text("title")
+    ShareDialog(onDismissRequest={if(!busy)close()},title={ RedTitle(title) },
         text={ Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(10.dp)) {
             if (weapon!=null && !damage) {
                 val modes=weapon.modes
                 if (modes.size>1) ChooseRow("Режим",modes.map { it.key to it.name },listOf(mode)) { mode=it }
                 if (selected!=null && selected.cost>0) ShareHint("Расход · ${selected.cost} из ${weapon.loaded} патр.")
+                if (mode!="suppressive") weapon.loadedDamageKind.note()?.let { ShareHint(it) }
                 if (mode=="aimed") ScrollTabs(listOf("Голова ×2","Конечность / предмет"),if(head)0 else 1) { head=it==0 }
                 if (weapon.martial) ChooseRow("Стиль",weapon.styles,listOfNotNull(style)) {style=it}
                 if (mode=="suppressive") ShareHint("Цели проверяют Концентрацию. Урон не бросается.")
@@ -104,12 +116,25 @@ internal fun RedWeaponRollDialog(hp:RedHealth,request:JsonObject,ready:Boolean,b
                 if (maxLuck>0) Counter("Потратить удачу",luck,0..maxLuck) { luck=it }
             } else if (weapon!=null) {
                 ShareValueRow("Последняя атака",weapon.last.text("total"))
-                ShareHint("Урон можно бросить один раз. Патроны уже учтены.")
+                val note=weapon.lastDamageKind.note()
+                if (note==null) ShareHint("Урон можно бросить один раз. Патроны уже учтены.")
+                else {
+                    weapon.lastAmmo?.let { ShareValueRow("Боеприпас",it.name) }
+                    ShareHint(note)
+                }
             }
             issue?.let { ShareHint(it) }
         } },confirmButton={ ShareButton({
             if (weapon!=null && issue==null) roll(if (damage) request else weapon.attack(mode,mode=="aimed" && head,
                 distance.toIntOrNull().takeIf { range },dv.toIntOrNull().takeUnless { mode=="suppressive" },style,modifier,luck))
-        },enabled=ready && !hp.dead && issue==null,busy=busy) { Text("Бросить") } },
+        },enabled=ready && !hp.dead && issue==null,busy=busy) {
+            Text(if (damage && weapon?.lastDamageKind?.note()!=null) "Записать" else "Бросить")
+        } },
         dismissButton={ ShareTextButton(close,enabled=!busy) { Text("Отмена") } })
+}
+
+private fun RedDamageKind.note():String?=when(this) {
+    RedDamageKind.Damage -> null
+    RedDamageKind.ArmorWear -> "Износ брони без потери HP."
+    RedDamageKind.ManualEffect -> "Особый эффект определяет ведущий."
 }

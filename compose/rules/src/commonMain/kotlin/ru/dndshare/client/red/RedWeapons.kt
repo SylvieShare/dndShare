@@ -4,7 +4,19 @@ import kotlinx.serialization.json.*
 import ru.dndshare.client.character.*
 import ru.dndshare.client.model.*
 
-data class RedAmmo(val uid:String,val name:String,val count:Int)
+enum class RedDamageKind(val label: String) {
+    Damage("Урон"),
+    ArmorWear("Износ"),
+    ManualEffect("Эффект"),
+}
+
+private fun CatalogueItem?.ammoDamageKind() = when (this?.facts?.text("ammoType")) {
+    "acid" -> RedDamageKind.ArmorWear
+    "poison", "biotoxin", "sleep", "smoke", "flashbang", "teargas", "emp" -> RedDamageKind.ManualEffect
+    else -> RedDamageKind.Damage
+}
+
+data class RedAmmo(val uid:String,val name:String,val count:Int,val damageKind:RedDamageKind)
 data class RedFireMode(val key:String,val name:String,val cost:Int)
 
 fun RedPlay.weapon(row:JsonObject):RedWeapon? {
@@ -30,6 +42,7 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
     private val old=actor.entries.singleOrNull { it.text("uid")==row.text("ammoUid") && row.text("ammoUid").isNotBlank() }
     private val currentAmmo=old?.let { actor.catalogue[it.text("key")] }
     val ammoName=currentAmmo?.name
+    val loadedDamageKind=if (loaded>0) currentAmmo.ammoDamageKind() else RedDamageKind.Damage
     val missingStock=loaded>0 && currentAmmo?.redKind!="ammo"
     val shell=currentAmmo?.facts?.text("ammoVariety")=="shotgunShell"
     val martial=facts.text("skill")=="martial-arts"
@@ -51,6 +64,8 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
         }
     }
     val last=row["lastAttack"].objectValue()
+    val lastAmmo=actor.catalogue[last.text("ammoKey")]
+    val lastDamageKind=lastAmmo.ammoDamageKind()
     val canDamage=last.isNotEmpty() && last["damageResolved"]!=JsonPrimitive(true) &&
         last.text("mode")!="suppressive" && (last["dv"]==null || last["margin"].number()>0) &&
         (last.text("mode")!="autofire" || last["dv"]!=null)
@@ -84,7 +99,8 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
     fun request(damage:Boolean=false):JsonObject=buildJsonObject {
         put("kind",if (damage) "damage" else "attack")
         put("entryUid",uid)
-        put("title",(if (damage) "Урон · " else "Атака · ")+item.name.take(57).dropLastWhile { it.isHighSurrogate() })
+        val subject=if (damage && lastDamageKind!=RedDamageKind.Damage) lastAmmo?.name ?: item.name else item.name
+        put("title",(if (damage) lastDamageKind.label else "Атака")+" · "+subject.take(57).dropLastWhile { it.isHighSurrogate() })
     }
 
     fun attack(mode:String,head:Boolean,distance:Int?,dv:Int?,style:String?,modifier:Int,luck:Int):JsonObject {
@@ -110,7 +126,7 @@ class RedWeapon internal constructor(private val actor:RedPlay,val row:JsonObjec
             val count=stock["count"].number()
             if (record.redKind!="ammo" || count<=0 || record.facts["ammoVariety"] !in varieties ||
                 (item.redKey=="weapon-dartgun" && record.facts.text("ammoType")=="basic")) return@mapNotNull null
-            RedAmmo(stock.text("uid"),record.name,count)
+            RedAmmo(stock.text("uid"),record.name,count,record.ammoDamageKind())
         }
     }
 

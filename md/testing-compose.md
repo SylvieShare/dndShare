@@ -125,6 +125,13 @@
 
 ## Cyberpunk RED
 
+[Особый боеприпас](../compose/scripts/red-ammo-postgres.mjs) проверяет выбор
+запаса, расход и повтор серверного результата с двумя профилями на временной
+PostgreSQL. Результат с отдельным решением ведущего записывается в хронику без
+потери HP. [Сценарий Android](../compose/scripts/android-red-special-ammo.mjs)
+открывает сохранённую атаку после смены боеприпаса и проверяет ручное
+разрешение эффекта в хронике ведущего.
+
 [Записи ролей RED](../compose/scripts/red-records-smoke.mjs) проверяются из compose через `node scripts/smoke.mjs --dev --signed-in --red-records`. Для проверки Android оставьте один экземпляр тестового сервера с `--serve` и дважды вызовите RedRoleTest#roleNoteAcrossProcesses с `-e fixture red-records`: сначала с `-e phase hold`, затем с `-e phase resume`, без очистки приложения между вызовами. Проверьте разные PID и отсутствие отправки до подтверждения. [Проверка двух профилей](../compose/scripts/red-records-postgres.mjs) сохраняет две последовательные правки с разными текстами. Повторное открытие и сравнение сами не создают правок или событий.
 
 [Броски ролей и травм RED](../compose/scripts/red-roles-smoke.mjs) проверяются в compose через `node scripts/smoke.mjs --dev --signed-in --red-checks`. На эмуляторе используйте этот сервер с `--serve` и метод RedRoleTest#injuryCanBeRolledAndTreatedWithoutPayingHitPointsTwice с `-e fixture red-checks`. [Сценарий с PostgreSQL](../compose/scripts/red-checks-postgres.mjs) сверяет броски подкрепления, публикации, влияния и обеих таблиц травм с хроникой мастера. После потери подтверждения ожидаются пять команд с разными UUID, две травмы и ровно одна потраченная удача.
